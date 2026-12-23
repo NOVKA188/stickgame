@@ -21,6 +21,8 @@ export interface Strike {
   bottom: number;
   /** Stops what is shot at him. */
   swats?: boolean;
+  /** Hits harder from behind. */
+  sneaky?: boolean;
   /** Runs when it hits an enemy or a block. */
   landed?(): void;
 }

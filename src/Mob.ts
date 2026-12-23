@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { Actor } from './Actor';
-import { ADJECTIVES, MOVE, PARRY, RES, TILE, WORN } from './config';
+import { ADJECTIVES, BACKSTAB, MOVE, PARRY, RES, TILE, WORN } from './config';
 import { breakApart, crossOut, dust, impact, pencilMark, scraps, shake, spark } from './effects';
 import { cellAt, holds } from './level';
 import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, warningMarks, type MobPose } from './mobArt';
-import { mobBook, type BossId, type MobId, type MobKind } from './mobs';
+import { isBoss, mobBook, type BossId, type MobId, type MobKind } from './mobs';
 import { drawGlue } from './nounArt';
 import { bubbleAround, flamesOn, spikesAround } from './mobArt';
 import type { Pt } from './pencil';
@@ -190,7 +190,8 @@ export abstract class Mob extends Actor {
       strike.landed?.();
       const away = this.x < strike.fromX ? -1 : 1;
       if (this.dodges(strike, away)) continue;
-      this.suffer(strike, away);
+      const behind = strike.sneaky && this.facing === away && !isBoss(this.kind.id);
+      this.suffer(behind ? { ...strike, damage: strike.damage * BACKSTAB } : strike, away);
       if (strike.effects.double && !this.gone) this.echo = { strike, away, left: ADJECTIVES.doubleAfter };
       if (strike.aim === 'down' && strike.carries) {
         player.bounce();

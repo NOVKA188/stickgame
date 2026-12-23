@@ -105,16 +105,23 @@ function drawSpear(pencil: Pencil, { length, width }: Blade): void {
   for (let i = 0; i < 3; i++) pencil.stroke([{ x: neck - 3 - i * 4, y: -3.6 }, { x: neck - 5 - i * 4, y: 3.6 }], { width: 1.9, dark: 1.3, wobble: 0.1 });
 }
 
-/** Held in the middle. The string is behind his hand, and an arrow lies on it. */
-function drawBow(pencil: Pencil, { length, width }: Blade): void {
-  const half = width / 2;
-  const tips = [{ x: -length * 0.42, y: -half }, { x: -length * 0.42, y: half }];
+/** Held in the middle. The string is behind his hand, and an arrow lies on it. Drawn, its arms bend. */
+function drawBow(pencil: Pencil, { length, width }: Blade, pull: Pull): void {
+  const half = (width / 2) * (pull === 'drawn' ? 0.9 : 1);
+  const tip = -length * (pull === 'drawn' ? 0.62 : 0.42);
+  const string = pull === 'drawn' ? -26 : pull === 'shot' ? tip + 3 : -length * 0.62;
   for (const shift of [0, 2.4]) {
-    pencil.stroke(curve([{ x: tips[0].x + shift, y: -half }, { x: length * 0.18 + shift, y: -half * 0.62 }, { x: length * 0.42 + shift, y: 0 }, { x: length * 0.18 + shift, y: half * 0.62 }, { x: tips[1].x + shift, y: half }], 6), { width: 2.6, dark: 1.6, wobble: 0.3 });
+    pencil.stroke(curve([{ x: tip + shift, y: -half }, { x: length * 0.18 + shift, y: -half * 0.62 }, { x: length * 0.42 + shift, y: 0 }, { x: length * 0.18 + shift, y: half * 0.62 }, { x: tip + shift, y: half }], 6), { width: 2.6, dark: 1.6, wobble: 0.3 });
   }
-  pencil.stroke([tips[0], { x: -length * 0.62, y: 0 }, tips[1]], { width: 1.4, dark: 1.1, wobble: 0.1, taper: false });
-  pencil.stroke([{ x: -length * 0.62, y: 0 }, { x: length * 0.95, y: 0 }], { width: 2, dark: 1.3, wobble: 0.2 });
-  pencil.stroke([{ x: length * 0.7, y: -4 }, { x: length, y: 0 }, { x: length * 0.7, y: 4 }], { width: 2, dark: 1.5, wobble: 0.1 });
+  if (pull === 'shot') {
+    // The string still trembles.
+    for (const side of [-1, 1]) pencil.stroke(curve([{ x: tip, y: -half }, { x: string + side * 4, y: -half * 0.3 }, { x: string - side * 3, y: half * 0.3 }, { x: tip, y: half }], 6), { width: 1.3, dark: 0.9, wobble: 0.1, taper: false });
+    return;
+  }
+  pencil.stroke([{ x: tip, y: -half }, { x: string, y: 0 }, { x: tip, y: half }], { width: 1.4, dark: 1.1, wobble: 0.1, taper: false });
+  const front = pull === 'drawn' ? length * 0.62 : length * 0.95;
+  pencil.stroke([{ x: string, y: 0 }, { x: front, y: 0 }], { width: 2, dark: 1.3, wobble: 0.2 });
+  pencil.stroke([{ x: front - 5, y: -4 }, { x: front + 1, y: 0 }, { x: front - 5, y: 4 }], { width: 2, dark: 1.5, wobble: 0.1 });
 }
 
 /** Round and black, with a fuse. Its middle is at 0,0. */
@@ -130,6 +137,168 @@ function drawBomb(pencil: Pencil, { width }: Blade): void {
   const end = { x: 9, y: -r - 9 };
   pencil.stroke(curve([{ x: 0, y: -r - 3 }, { x: 2, y: -r - 9 }, end], 4), { width: 1.9, dark: 1.4, wobble: 0.2 });
   for (let i = 0; i < 5; i++) pencil.stroke([end, { x: end.x + Math.cos(i * 1.26 - 1.2) * 5.5, y: end.y + Math.sin(i * 1.26 - 1.2) * 5.5 }], { width: 1.5, dark: 1.5, wobble: 0 });
+}
+
+/** Short, with a wide guard. */
+function drawDagger(pencil: Pencil, { length, width }: Blade): void {
+  const line = { width: 2 + width * 0.05, dark: 1.6, wobble: 0.3, taper: false };
+  const half = width * 0.72;
+  const blade = [{ x: 3, y: -half }, { x: length * 0.62, y: -half * 0.9 }, { x: length, y: 0 }, { x: length * 0.62, y: half * 0.9 }, { x: 3, y: half }];
+  pencil.fillShape(blade);
+  pencil.stroke([...blade, blade[0]], line);
+  pencil.stroke([{ x: 6, y: 0 }, { x: length - 5, y: 0 }], { width: 1.2, dark: 0.9, wobble: 0.1 });
+  pencil.stroke(curve([{ x: 6, y: -half - 5 }, { x: 2, y: -half }, { x: 2, y: half }, { x: 6, y: half + 5 }], 4), { width: 2.8, dark: 1.8, wobble: 0.1 });
+  pencil.stroke([{ x: 2, y: 0 }, { x: -8 - width * 0.4, y: 0 }], { width: 3.4 + width * 0.1, dark: 1.8, wobble: 0.1 });
+  pencil.loop(-10 - width * 0.4, 0, 1.6 + width * 0.12, { width: 2, dark: 1.7 });
+}
+
+/** A long handle, and a blade like a moon that bends down in front. */
+function drawScythe(pencil: Pencil, { length, width }: Blade): void {
+  for (const y of [-1.5, 1.5]) pencil.stroke([{ x: -27, y }, { x: length, y: y * 0.9 }], { width: 2.2, dark: 1.5, wobble: 0.5 });
+  pencil.stroke([{ x: 9, y: 0 }, { x: 10, y: 8 }], { width: 3, dark: 1.6, wobble: 0.1 });
+  const long = length * 0.62;
+  const back = curve([{ x: length + 3, y: -5 }, { x: length + width * 0.8, y: long * 0.36 }, { x: length - width * 0.2, y: long * 0.74 }, { x: length - width * 2.4, y: long * 1.04 }], 8);
+  const edge = curve([{ x: length - width * 2.4, y: long * 1.04 }, { x: length - width * 1.1, y: long * 0.62 }, { x: length - width * 0.75, y: long * 0.3 }, { x: length - 3, y: 3 }], 8);
+  pencil.fillShape([...back, ...edge]);
+  pencil.stroke(back, { width: 2.8, dark: 1.8, wobble: 0.2, taper: false });
+  pencil.stroke(edge, { width: 2, dark: 1.5, wobble: 0.2, taper: false });
+  for (let i = 1; i < 6; i++) pencil.stroke([back[i * 3], { x: (back[i * 3].x + edge[24 - i * 3].x) / 2, y: (back[i * 3].y + edge[24 - i * 3].y) / 2 + 3 }], { width: 1.5, dark: 0.9, wobble: 0.1 });
+  pencil.stroke([{ x: length - 4, y: -4 }, { x: length - 4, y: 4 }], { width: 3.4, dark: 1.7, wobble: 0.1 });
+}
+
+/** Rolled up in his hand. */
+function drawWhip(pencil: Pencil, { width }: Blade): void {
+  const line = { width: 1.8 + width * 0.12, dark: 1.6, wobble: 0.4, taper: false };
+  pencil.stroke([{ x: -8, y: 0 }, { x: 6, y: 0 }], { width: 3.4 + width * 0.12, dark: 1.8, wobble: 0.1 });
+  for (const [r, dx] of [[8, 0], [10, 1], [12, 3]]) {
+    const ring = Array.from({ length: 21 }, (_, i) => ({ x: 9 + dx + Math.cos((i / 20) * Math.PI * 2) * r * 0.62, y: 11 + Math.sin((i / 20) * Math.PI * 2) * r }));
+    pencil.stroke(ring, line);
+  }
+  pencil.stroke(curve([{ x: 12, y: 22 }, { x: 17, y: 28 }, { x: 14, y: 34 }], 5), { ...line, width: line.width * 0.8 });
+}
+
+/** The way the whip bends at this moment of an attack: behind him, rolling out, straight, and falling down. */
+function whipShape(length: number, at: number): Pt[] {
+  const mix = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
+  if (at < 0.3) {
+    // Thrown back over his shoulder.
+    const far = mix(0.35, 0.72, at / 0.26) * length;
+    return curve([{ x: 0, y: 0 }, { x: -far * 0.25, y: -12 }, { x: -far * 0.55, y: -4 }, { x: -far * 0.8, y: 12 }, { x: -far, y: 5 }], 8);
+  }
+  if (at < 0.45) {
+    // A bend runs along it to the tip.
+    const front = mix(0.3, 0.92, (at - 0.3) / 0.13) * length;
+    const rest = length - front;
+    return curve([{ x: 0, y: 0 }, { x: front * 0.5, y: -15 - rest * 0.1 }, { x: front, y: -14 - rest * 0.06 }, { x: front + 8, y: -4 }, { x: front - rest * 0.4, y: 5 }, { x: front - rest * 0.9, y: 11 }], 8);
+  }
+  if (at < 0.64) return curve([{ x: 0, y: 0 }, { x: length * 0.3, y: -4 }, { x: length * 0.62, y: 3 }, { x: length, y: -1 }], 10);
+  const fallen = mix(0, 1, (at - 0.64) / 0.3);
+  const far = length * mix(0.95, 0.34, fallen);
+  return curve([{ x: 0, y: 0 }, { x: far * 0.35, y: 10 * fallen - 5 }, { x: far * 0.7, y: 30 * fallen }, { x: far * 0.9, y: 14 + 24 * fallen }, { x: far, y: 6 + 26 * fallen }], 8);
+}
+
+/** The whip during an attack, held at 0,0 and pointing right. */
+export function drawWhipping(pencil: Pencil, blade: Blade, at: number, adjective?: string): void {
+  const shape = whipShape(blade.length, at);
+  const thick = 1.9 + blade.width * 0.22;
+  pencil.stroke([{ x: -8, y: 0 }, { x: 7, y: shape[4].y * 0.4 }], { width: thick + 2, dark: 1.8, wobble: 0.1 });
+  for (const shift of adjective === 'double' ? [0, 7] : [0]) {
+    // It gets thinner towards its tip.
+    const third = Math.floor(shape.length / 3);
+    const line = shape.map(({ x, y }) => ({ x, y: y + (shift * Math.abs(x)) / blade.length }));
+    pencil.stroke(line.slice(0, third + 1), { width: thick, dark: 1.7, wobble: 0.3, taper: false });
+    pencil.stroke(line.slice(third, third * 2 + 1), { width: thick * 0.84, dark: 1.6, wobble: 0.3, taper: false });
+    pencil.stroke(line.slice(third * 2), { width: thick * 0.66, dark: 1.5, wobble: 0.3, taper: false });
+  }
+  if (at >= 0.45 && at < 0.64) {
+    // Crack!
+    const tip = shape[shape.length - 1];
+    for (let i = 0; i < 9; i++) {
+      const [cos, sin] = [Math.cos(i * 0.7), Math.sin(i * 0.7)];
+      const far = (i % 2 ? 12 : 20) + blade.width;
+      pencil.stroke([{ x: tip.x + cos * 6, y: tip.y + sin * 6 }, { x: tip.x + cos * far, y: tip.y + sin * far }], { width: 2.4, dark: 1.7, wobble: 0.2 });
+    }
+    drawAdjective(pencil, adjective, blade.length * 0.25, blade.length * 0.9, 3);
+  }
+}
+
+/** Round, seen from the side, with a knob in the middle. Its front is on the right. */
+function drawShield(pencil: Pencil, { length, width }: Blade): void {
+  const half = width / 2;
+  const front = length * 0.62;
+  const rim = curve([{ x: 4, y: -half }, { x: front * 0.75, y: -half * 0.66 }, { x: front, y: 0 }, { x: front * 0.75, y: half * 0.66 }, { x: 4, y: half }], 8);
+  const back = curve([{ x: 4, y: half }, { x: front * 0.28, y: half * 0.55 }, { x: front * 0.4, y: 0 }, { x: front * 0.28, y: -half * 0.55 }, { x: 4, y: -half }], 8);
+  pencil.fillShape([...rim, ...back]);
+  pencil.stroke(rim, { width: 3.2, dark: 1.8, wobble: 0.4, taper: false });
+  pencil.stroke(back, { width: 2, dark: 1.4, wobble: 0.4, taper: false });
+  for (const y of [-0.62, -0.34, 0.34, 0.62]) pencil.stroke([{ x: front * 0.34, y: half * y }, { x: front * (1 - y * y * 0.6), y: half * y }], { width: 1.7, dark: 1, wobble: 0.3 });
+  const knob = curve([{ x: front - 1, y: -half * 0.2 }, { x: length * 0.92, y: 0 }, { x: front - 1, y: half * 0.2 }], 6);
+  pencil.fillShape(knob);
+  pencil.stroke(knob, { width: 2.6, dark: 1.7, wobble: 0.1, taper: false });
+}
+
+/** How far a bow or a slingshot is drawn. */
+export type Pull = 'rest' | 'drawn' | 'shot';
+
+/** A fork of wood with a rubber band. Its handle is below his hand. */
+function drawSlingshot(pencil: Pencil, { length, width }: Blade, pull: Pull): void {
+  const half = width / 2;
+  const back = { rest: -12, drawn: -26, shot: 7 }[pull];
+  const band = { width: 1.9, dark: 1.3, wobble: 0.1, taper: false };
+  pencil.stroke([{ x: 3, y: -half - 5 }, { x: back, y: -4 }], band);
+  for (const shift of [-1.2, 1.2]) {
+    pencil.stroke([{ x: shift, y: half + 7 }, { x: shift, y: 1 }], { width: 2.6, dark: 1.6, wobble: 0.3 });
+    pencil.stroke(curve([{ x: shift, y: 2 }, { x: 5 + shift, y: -half * 0.45 }, { x: 4 + shift, y: -half - 6 }], 6), { width: 2.5, dark: 1.7, wobble: 0.2 });
+    pencil.stroke(curve([{ x: shift, y: 2 }, { x: -4 + shift, y: -half * 0.4 }, { x: -3 + shift, y: -half - 3 }], 6), { width: 2.1, dark: 1.3, wobble: 0.2 });
+  }
+  pencil.stroke([{ x: -3, y: -half - 2 }, { x: back, y: -4 }], band);
+  if (pull !== 'shot') drawBall(pencil, back, -4, length * 0.3);
+}
+
+/** A crumpled piece of paper. */
+export function drawBall(pencil: Pencil, x: number, y: number, radius: number): void {
+  const round = Array.from({ length: 9 }, (_, i) => {
+    const far = radius * (i % 2 ? 0.86 : 1.1);
+    return { x: x + Math.cos((i / 8) * Math.PI * 2) * far, y: y + Math.sin((i / 8) * Math.PI * 2) * far };
+  });
+  pencil.fillShape(round);
+  pencil.stroke(round, { width: 2, dark: 1.6, wobble: 0.1, taper: false });
+  pencil.stroke([round[1], { x: x - radius * 0.1, y }, round[4]], { width: 1.4, dark: 1.1, wobble: 0.1 });
+  pencil.stroke([{ x: x - radius * 0.1, y }, round[6]], { width: 1.4, dark: 1.1, wobble: 0.1 });
+}
+
+/** Around 0,0, its middle. */
+export function drawFlyingYoYo(pencil: Pencil, { width }: Blade, adjective?: string): void {
+  const r = width / 2;
+  const round = (far: number) => Array.from({ length: 25 }, (_, i) => ({ x: Math.cos((i / 24) * Math.PI * 2) * far, y: Math.sin((i / 24) * Math.PI * 2) * far }));
+  if (adjective === 'double') pencil.loop(r * 0.7, -r * 0.7, r * 0.8, { width: 2.2, dark: 1.3 });
+  pencil.fillShape(round(r));
+  pencil.stroke(round(r), { width: 2.8, dark: 1.8, wobble: 0.2, taper: false });
+  pencil.stroke(round(r * 0.5), { width: 2, dark: 1.4, wobble: 0.2, taper: false });
+  for (let i = 0; i < 3; i++) {
+    const angle = (i / 3) * Math.PI * 2;
+    pencil.stroke([{ x: Math.cos(angle) * r * 0.55, y: Math.sin(angle) * r * 0.55 }, { x: Math.cos(angle + 0.7) * r * 0.95, y: Math.sin(angle + 0.7) * r * 0.95 }], { width: 2, dark: 1.3, wobble: 0.1 });
+  }
+  drawAdjective(pencil, adjective, -r * 0.8, r * 0.9, r);
+}
+
+/** A pencil as long as he is, with an eraser at its other end. */
+function drawPencil(pencil: Pencil, { length, width }: Blade): void {
+  const half = width / 2;
+  const line = { width: 2.1, dark: 1.6, wobble: 0.3, taper: false };
+  const neck = length - width * 1.5;
+  const wood = [{ x: -17, y: -half }, { x: neck, y: -half }, { x: length, y: 0 }, { x: neck, y: half }, { x: -17, y: half }];
+  pencil.fillShape(wood);
+  pencil.stroke([...wood, wood[0]], line);
+  pencil.stroke([{ x: -10, y: -half * 0.3 }, { x: neck, y: -half * 0.3 }], { width: 1.3, dark: 0.9, wobble: 0.2 });
+  for (let x = -8; x < neck; x += 5) pencil.stroke([{ x: x + 3, y: half * 0.1 }, { x, y: half * 0.8 }], { width: 1.3, dark: 0.8, wobble: 0 });
+  // Where the wood is cut, the lead, and the eraser in its ring.
+  pencil.stroke(curve([{ x: neck, y: -half }, { x: neck + 3, y: -half * 0.4 }, { x: neck - 1, y: 0 }, { x: neck + 3, y: half * 0.4 }, { x: neck, y: half }], 4), { ...line, width: 1.6 });
+  for (const y of [-0.2, 0.2]) pencil.stroke([{ x: length - width * 0.55, y: half * y }, { x: length, y: 0 }], { width: 2.8, dark: 1.9, wobble: 0 });
+  const rubber = curve([{ x: -17, y: -half }, { x: -24, y: -half * 0.9 }, { x: -26, y: 0 }, { x: -24, y: half * 0.9 }, { x: -17, y: half }], 5);
+  pencil.fillShape(rubber);
+  pencil.stroke(rubber, line);
+  for (const x of [-17, -13]) pencil.stroke([{ x, y: -half }, { x, y: half }], { width: 1.9, dark: 1.4, wobble: 0.1 });
 }
 
 /** Size of the picture of an open umbrella, and where his hand is in it. */
@@ -197,37 +366,69 @@ function drawAdjective(pencil: Pencil, adjective: string | undefined, from: numb
 }
 
 /** Where the drawing ends behind the hand, above it, and in front. */
-export const nounBox = ({ length, width }: Blade) => ({ back: 30, up: Math.max(34, width + 26), front: length + 26 });
+export const nounBox = (noun: NounId, { length, width }: Blade) => {
+  if (noun === 'whip') return { back: 34, up: 46, front: 40 };
+  return { back: 34, up: Math.max(34, noun === 'scythe' ? length * 0.62 + 22 : width + 26), front: length + 26 };
+};
+/** The same for a whip in the middle of an attack. */
+export const whipBox = ({ length }: Blade) => ({ back: length * 0.8 + 12, up: 56, front: length + 34 });
+
+const NOUN_ART: Partial<Record<NounId, (pencil: Pencil, blade: Blade, pull: Pull) => void>> = {
+  sword: drawSword,
+  hammer: drawHammer,
+  umbrella: drawUmbrella,
+  spear: drawSpear,
+  bow: drawBow,
+  dagger: drawDagger,
+  scythe: drawScythe,
+  whip: drawWhip,
+  shield: drawShield,
+  slingshot: drawSlingshot,
+  pencil: drawPencil,
+};
 
 /** A noun held at 0,0 and pointing right. */
-export function drawNoun(pencil: Pencil, ctx: CanvasRenderingContext2D, noun: NounId, blade: Blade, adjective?: string): void {
+export function drawNoun(pencil: Pencil, ctx: CanvasRenderingContext2D, noun: NounId, blade: Blade, adjective?: string, pull: Pull = 'rest'): void {
   const { length, width } = blade;
-  const draw = { sword: drawSword, hammer: drawHammer, umbrella: drawUmbrella, spear: drawSpear, bow: drawBow, bomb: undefined, boomerang: undefined }[noun];
-  // "double": there are two of it, one behind the other.
-  if (adjective === 'double' && draw) {
-    ctx.save();
-    ctx.globalAlpha = 0.6;
-    ctx.translate(noun === 'bow' ? 7 : 5, noun === 'bow' ? 0 : -8);
-    draw(pencil, blade);
-    ctx.restore();
-  }
-  draw?.(pencil, blade);
+  // These three are drawn around their middle, like when they fly.
   if (noun === 'bomb') {
     ctx.translate(length * 0.55, -width * 0.2);
-    drawFlyingBomb(pencil, blade, adjective);
-    return;
+    return drawFlyingBomb(pencil, blade, adjective);
+  }
+  if (noun === 'yoyo') {
+    ctx.translate(width * 0.55, 0);
+    return drawFlyingYoYo(pencil, blade, adjective);
   }
   if (noun === 'boomerang') {
     ctx.translate(length * 0.42, 0);
-    drawFlyingBoomerang(pencil, blade, adjective);
-    return;
+    return drawFlyingBoomerang(pencil, blade, adjective);
   }
-  if (noun === 'bow') {
-    drawAdjective(pencil, adjective, -length * 0.3, length * 0.8, 5);
-    return;
+  const draw = NOUN_ART[noun];
+  // "double": there are two of it, one behind the other.
+  if (adjective === 'double') {
+    const beside = noun === 'bow' || noun === 'shield';
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.translate(beside ? 7 : 5, beside ? 0 : -8);
+    draw?.(pencil, blade, pull);
+    ctx.restore();
   }
-  const half = { sword: width / 2, hammer: 2, umbrella: width * 0.6, spear: 2.5 }[noun];
-  drawAdjective(pencil, adjective, 5, noun === 'hammer' ? length - width : noun === 'spear' ? length - 20 : length - 6, half);
+  draw?.(pencil, blade, pull);
+  // From where to where along it the adjective can be seen, and how far from its middle.
+  const [from, to, half] = {
+    sword: [5, length - 6, width / 2],
+    hammer: [5, length - width, 2],
+    umbrella: [5, length - 6, width * 0.6],
+    spear: [5, length - 20, 2.5],
+    bow: [-length * 0.3, length * 0.8, 5],
+    dagger: [3, length - 3, width * 0.7],
+    scythe: [4, length - 6, 2.5],
+    whip: [0, 22, 8],
+    shield: [length * 0.1, length * 0.9, width * 0.4],
+    slingshot: [-8, 10, width / 2 + 4],
+    pencil: [2, length - width, width / 2],
+  }[noun];
+  drawAdjective(pencil, adjective, from, to, half);
 }
 
 /** Around 0,0, its middle. */
@@ -244,29 +445,6 @@ export function drawFlyingBoomerang(pencil: Pencil, blade: Blade, adjective?: st
   drawBoomerang(pencil, blade);
   if (adjective === 'double') drawBoomerang(pencil, { length: blade.length * 0.62, width: blade.width * 0.8 });
   drawAdjective(pencil, adjective, -blade.length * 0.32, blade.length * 0.4, blade.width * 0.7);
-}
-
-/** The swoosh of a swing, around 0,0. */
-export function drawSwoosh(pencil: Pencil, blade: Blade): void {
-  const reach = blade.length + 16;
-  for (let i = 0; i < 6; i++) {
-    const radius = reach - i * (3 + blade.width * 0.45);
-    const from = -1.7 + i * 0.12;
-    const to = 0.55 - i * 0.05;
-    const points: Pt[] = [];
-    for (let k = 0; k <= 16; k++) {
-      const angle = from + ((to - from) * k) / 16;
-      points.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
-    }
-    pencil.stroke(points, { width: 1.8, dark: 0.9 - i * 0.1, wobble: 1.2 });
-  }
-}
-
-/** Straight lines in front of a spear that is stabbed, around 0,0. */
-export function drawStab(pencil: Pencil, { length, width }: Blade): void {
-  for (const [y, from, to] of [[-width * 0.9 - 4, 0.4, 0.86], [width * 0.9 + 4, 0.34, 0.82], [-width * 0.9 - 9, 0.62, 0.8], [width * 0.9 + 9, 0.58, 0.76]]) {
-    pencil.stroke([{ x: length * from, y }, { x: length * to + 10, y }], { width: 2, dark: 1, wobble: 0.4 });
-  }
 }
 
 /** Lines that go around him while he spins. His middle is at 0,0. */

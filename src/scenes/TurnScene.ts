@@ -13,12 +13,16 @@ import { words, WORDS } from '../words';
 /**
  * Turns the page to another level: an empty sheet covers the screen while the new pages are drawn.
  * After the last level that is the first one again. All his words are erased, and the menu opens.
+ * It is the first one too when he lost.
  */
 export class TurnScene extends Phaser.Scene {
   private toDraw: number[] = [];
   private drawing = false;
   private way = 1;
   private theEnd = false;
+  private lost = false;
+  /** The menu opens instead of the level. */
+  private toMenu = false;
   /** The words on the last page are not erased yet. */
   private erasing = false;
   private sheet!: Phaser.GameObjects.Image;
@@ -27,15 +31,17 @@ export class TurnScene extends Phaser.Scene {
     super('turn');
   }
 
-  /** `way` is 1 for the next level and -1 for the one before. */
-  create({ way }: { way: 1 | -1 }): void {
+  /** `way` is 1 for the next level and -1 for the one before, or for the first one when he `lost`. */
+  create({ way, lost = false, toMenu = false }: { way: 1 | -1; lost?: boolean; toMenu?: boolean }): void {
     useViewCoordinates(this);
     this.way = way;
     this.drawing = false;
     this.scene.pause('game');
-    this.theEnd = !level.has(way);
+    this.lost = lost;
+    this.theEnd = !lost && !level.has(way);
+    this.toMenu = toMenu || this.theEnd;
     this.erasing = this.theEnd;
-    const index = this.theEnd ? 0 : level.index + way;
+    const index = this.theEnd || lost ? 0 : level.index + way;
     this.sheet = this.add.image(0, 0, this.emptySheet(this.theEnd ? 'ruled' : LEVELS[index].paper));
     sound.play('page');
     this.flip('in', () => {
@@ -87,11 +93,11 @@ export class TurnScene extends Phaser.Scene {
     }
     if (this.erasing) return;
     this.drawing = false;
-    if (this.theEnd) {
+    if (this.toMenu) {
       this.scene.launch('menu', { overGame: true });
       return;
     }
-    this.scene.launch('game', { from: this.way });
+    this.scene.launch('game', { from: this.lost ? 1 : this.way });
     this.time.delayedCall(60, () => this.flip('out', () => this.scene.stop()));
   }
 

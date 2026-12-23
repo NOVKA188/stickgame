@@ -5,7 +5,7 @@ import { curve, Pencil, seeded, type Pt } from './pencil';
 /** Each animation frame is a square this big, with the feet at FEET_Y. */
 const CELL = 104;
 const FEET_Y = 92;
-const SHEET_COLS = 6;
+const SHEET_COLS = 8;
 
 const HEAD = 11;
 const TORSO = 21;
@@ -16,7 +16,7 @@ const LEG = 14.5;
  * One drawing of the stick man, facing right. The origin is on the ground between his feet.
  * Index 0 is the far arm or leg, index 1 the near one.
  */
-interface Pose {
+export interface Pose {
   hip: Pt;
   /** Forward lean of the body, in radians. */
   lean: number;
@@ -25,9 +25,11 @@ interface Pose {
   feet: [Pt, Pt];
   /** Which way something in the near hand points, in degrees. 0 = forward, negative = up. */
   grip: number;
+  /** Turns all of him around his middle, in degrees. */
+  roll?: number;
 }
 
-interface Anim {
+export interface Anim {
   frames: Pose[];
   fps: number;
 }
@@ -35,41 +37,7 @@ interface Anim {
 const wave = (i: number, n: number, phase = 0) => Math.sin(((i / n + phase) % 1) * Math.PI * 2);
 const frames = (n: number, pose: (i: number) => Pose) => Array.from({ length: n }, (_, i) => pose(i));
 
-interface SwingStep {
-  hand: Pt;
-  lean: number;
-  grip: number;
-}
-
-/** From behind the head down to the front. */
-const FORWARD: SwingStep[] = [
-  { hand: { x: -10, y: -13 }, lean: -0.12, grip: -150 },
-  { hand: { x: 13, y: -16 }, lean: 0.12, grip: -70 },
-  { hand: { x: 22, y: 1 }, lean: 0.28, grip: 8 },
-  { hand: { x: 15, y: 13 }, lean: 0.3, grip: 48 },
-];
-
-/** From the front up over the head. */
-const UPWARD: SwingStep[] = [
-  { hand: { x: 18, y: 6 }, lean: 0.12, grip: 15 },
-  { hand: { x: 19, y: -11 }, lean: 0, grip: -45 },
-  { hand: { x: 5, y: -22 }, lean: -0.1, grip: -88 },
-  { hand: { x: -9, y: -19 }, lean: -0.15, grip: -128 },
-];
-
-/** From the front down under his feet. */
-const DOWNWARD: SwingStep[] = [
-  { hand: { x: 18, y: -9 }, lean: 0.1, grip: -25 },
-  { hand: { x: 20, y: 8 }, lean: 0.25, grip: 45 },
-  { hand: { x: 6, y: 21 }, lean: 0.3, grip: 90 },
-  { hand: { x: -4, y: 21 }, lean: 0.25, grip: 112 },
-];
-
-/** Four drawings of a swing. */
-const swing = (steps: SwingStep[], feet: [Pt, Pt], hipY: number): Pose[] =>
-  steps.map(({ hand, lean, grip }) => ({ hip: { x: 0, y: hipY }, lean, grip, hands: [{ x: -15, y: 9 }, hand], feet }));
-
-const ANIMS = {
+export const ANIMS = {
   idle: {
     fps: 6,
     frames: frames(4, (i) => ({
@@ -208,65 +176,90 @@ const ANIMS = {
       grip: 178,
     })),
   },
-  swing: { fps: 16, frames: swing(FORWARD, [{ x: -13, y: 0 }, { x: 14, y: 0 }], -25) },
-  airSwing: { fps: 16, frames: swing(FORWARD, [{ x: -9, y: -2 }, { x: 9, y: -14 }], -28) },
-  swingUp: { fps: 16, frames: swing(UPWARD, [{ x: -12, y: 0 }, { x: 12, y: 0 }], -26) },
-  airSwingUp: { fps: 16, frames: swing(UPWARD, [{ x: -8, y: -1 }, { x: 7, y: -12 }], -28) },
-  swingDown: { fps: 16, frames: swing(DOWNWARD, [{ x: -14, y: -14 }, { x: 10, y: -17 }], -30) },
 } satisfies Record<string, Anim>;
 
 export type StickAnim = keyof typeof ANIMS;
-const NAMES = Object.keys(ANIMS) as StickAnim[];
 
 export const STICKMAN_KEY = 'stickman';
 /** Sprite origin that puts the feet on the sprite's position. */
 export const STICKMAN_ORIGIN = { x: 0.5, y: FEET_Y / CELL };
 
-/** Where the near hand is in each frame, measured from the feet, and where it points. */
-export const GRIPS: { x: number; y: number; angle: number }[] = [];
+interface Grip {
+  x: number;
+  y: number;
+  angle: number;
+}
 
-/** Draws every frame with the pencil and registers the animations. */
+/** Where the near hand is in each frame, measured from the feet, and where it points. */
+const GRIPS = new Map<string, Grip>();
+export const gripOf = ({ texture, name }: Phaser.Textures.Frame): Grip => GRIPS.get(`${texture.key}:${name}`)!;
+
+/** Draws him with nothing in his hands. */
 export function createStickman(scene: Phaser.Scene): void {
-  if (scene.textures.exists(STICKMAN_KEY)) return;
-  const total = NAMES.reduce((sum, name) => sum + ANIMS[name].frames.length, 0);
-  const rows = Math.ceil(total / SHEET_COLS);
+  for (const _ of drawSheet(scene, STICKMAN_KEY, ANIMS));
+}
+
+/** Draws every frame with the pencil into one picture, and registers the animations under their names. It stops after each drawing, so it can be spread over some time. */
+export function* drawSheet(scene: Phaser.Scene, key: string, anims: Record<string, Anim>): Generator<void> {
+  if (scene.textures.exists(key)) return;
+  const names = Object.keys(anims);
+  const total = names.reduce((sum, name) => sum + anims[name].frames.length, 0);
+  const cols = Math.min(SHEET_COLS, total);
   const size = CELL * RES;
-  const texture = scene.textures.createCanvas(STICKMAN_KEY, SHEET_COLS * size, rows * size)!;
+  const texture = scene.textures.createCanvas(key, cols * size, Math.ceil(total / cols) * size)!;
   const ctx = texture.context;
 
+  const ready: Phaser.Types.Animations.Animation[] = [];
   let index = 0;
-  for (const name of NAMES) {
-    const keys = ANIMS[name].frames.map((pose) => {
-      const x = (index % SHEET_COLS) * size;
-      const y = Math.floor(index / SHEET_COLS) * size;
+  for (const name of names) {
+    const frames: { key: string; frame: number }[] = [];
+    for (const pose of anims[name].frames) {
+      const x = (index % cols) * size;
+      const y = Math.floor(index / cols) * size;
       ctx.setTransform(RES, 0, 0, RES, x + (CELL / 2) * RES, y + FEET_Y * RES);
       // A new seed per frame redraws the lines slightly differently, so he shimmers like a flipbook.
       drawPose(ctx, pose, seeded(100 + index));
       texture.add(index, 0, x, y, size, size);
-      GRIPS[index] = { ...nearHand(pose), angle: pose.grip };
-      return { key: STICKMAN_KEY, frame: index++ };
-    });
-    scene.anims.create({ key: name, frames: keys, frameRate: ANIMS[name].fps, repeat: -1 });
+      const { hand, angle } = handOf(pose);
+      GRIPS.set(`${key}:${index}`, { ...hand, angle });
+      frames.push({ key, frame: index++ });
+      yield;
+    }
+    ready.push({ key: name, frames, frameRate: anims[name].fps, repeat: -1 });
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   texture.refresh();
+  // Only now, so nobody shows it half drawn.
+  for (const anim of ready) scene.anims.create(anim);
 }
 
 const upwards = (pose: Pose): Pt => ({ x: Math.sin(pose.lean), y: -Math.cos(pose.lean) });
 
-function shoulderOf(pose: Pose): Pt {
+export function shoulderOf(pose: Pose): Pt {
   const up = upwards(pose);
   return { x: pose.hip.x + up.x * (TORSO - 3), y: pose.hip.y + up.y * (TORSO - 3) };
 }
 
-function nearHand(pose: Pose): Pt {
+/** What he rolls around, above the ground between his feet. */
+const MIDDLE = -36;
+
+/** Where his near hand is, measured from the feet, and which way it points. */
+export function handOf(pose: Pose): { hand: Pt; angle: number } {
   const shoulder = shoulderOf(pose);
-  return { x: shoulder.x + pose.hands[1].x, y: shoulder.y + pose.hands[1].y };
+  const [x, y] = [shoulder.x + pose.hands[1].x, shoulder.y + pose.hands[1].y - MIDDLE];
+  const roll = ((pose.roll ?? 0) * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(roll), Math.sin(roll)];
+  return { hand: { x: x * cos - y * sin, y: x * sin + y * cos + MIDDLE }, angle: pose.grip + (pose.roll ?? 0) };
 }
 
 /** Draws one pose with the feet at 0,0. */
 function drawPose(ctx: CanvasRenderingContext2D, pose: Pose, rnd: () => number): void {
   const pencil = new Pencil(ctx, rnd);
+  if (pose.roll) {
+    ctx.translate(0, MIDDLE);
+    ctx.rotate((pose.roll * Math.PI) / 180);
+    ctx.translate(0, -MIDDLE);
+  }
   const up = upwards(pose);
   const along = (d: number): Pt => ({ x: pose.hip.x + up.x * d, y: pose.hip.y + up.y * d });
   const shoulder = shoulderOf(pose);

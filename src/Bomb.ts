@@ -99,7 +99,7 @@ export class Bomb implements Flying {
       if (lands && Math.abs(this.vy) > 160) sound.play('knock');
       if (lands) this.y = row * TILE - r;
       this.vy *= Math.abs(this.vy) > 60 ? -keeps : 0;
-      this.vx *= kind.bouncy ? 0.96 : 0.8;
+      this.vx *= kind.bouncy ? 0.96 : 0.5;
       if (kind.effects.sticky) this.stuck = true;
     } else this.y += this.vy * dt;
     this.x += this.vx * dt;

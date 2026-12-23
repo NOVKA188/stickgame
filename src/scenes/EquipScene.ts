@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
 import { cursor, drawCursor } from '../cursor';
 import { tallyWidth, textWidth } from '../pencil';
+import { rubAway } from '../rubber';
 import { sound } from '../sound';
 import { Choices, drawnTexture, handwriting, tallyImage, useViewCoordinates, wordImage, type Choice } from '../ui';
 import { PHRASE_ORDER, words, WORD_TYPES, type Word } from '../words';
@@ -95,10 +96,12 @@ export class EquipScene extends Phaser.Scene {
         const tally = word.uses && !broken ? 10 + tallyWidth(words.usesLeft(word), 14) : 0;
         const start = tally ? left + COLUMN - 42 - width - tally : Math.min(middle - width / 2, left + COLUMN - 42 - width);
         sheet.add(wordImage(this, start, baseline, word, size).setAlpha(word === equipped || broken ? 0.3 : 1));
+        // The key that puts it in his hand.
+        if (type === 'noun') sheet.add(handwriting(this, left + 8, baseline, `${i + 1}`, 21, { dark: 0.6 }));
         // The little cross throws it away.
         const cross = left + COLUMN - 24;
         sheet.add(this.add.image(cross, baseline - 9, crossTexture(this)).setScale(1 / RES));
-        crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: Math.min(24, gap - 5), pick: () => this.throwAway(word) });
+        crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: Math.min(24, gap - 5), pick: () => this.throwAway(word, start, baseline, size) });
         if (broken) return;
         if (tally) sheet.add(tallyImage(this, start + width + 10, baseline, words.usesLeft(word), 14));
         const index = addChoice(word, start - 14, baseline - gap * 0.7, width + tally + 24, gap);
@@ -116,10 +119,14 @@ export class EquipScene extends Phaser.Scene {
     choices.focusOn(focusIndex);
   }
 
-  private throwAway(word: Word): void {
-    sound.play('snap');
+  /** The eraser takes it, and it is gone. */
+  private throwAway(word: Word, x: number, line: number, size: number): void {
     words.drop(word);
     this.build(this.sheet!.y);
+    const { x: left, y: top } = this.sheet!;
+    const old = wordImage(this, left + x, top + line, word, size);
+    this.tweens.add({ targets: old, alpha: 0, duration: 300, onComplete: () => old.destroy() });
+    rubAway(this, left + x, top + line, textWidth(word.text, size), 8);
   }
 
   private background(): string {

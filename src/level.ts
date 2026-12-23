@@ -37,6 +37,11 @@ class Level {
   use(index: number): void {
     this.index = index;
     this.broken.clear();
+    this.remember(index);
+  }
+
+  /** Where he begins the next time the game is opened. */
+  remember(index: number): void {
     try {
       localStorage.setItem(SAVE_KEY, String(index + 1));
     } catch {

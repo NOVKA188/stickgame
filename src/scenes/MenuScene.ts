@@ -23,6 +23,18 @@ const FLIP_MS = 380;
 const FRAME = { width: 90, height: 102 };
 const frameOf = (index: number) => ({ x: LEFT - 6 + (index % 7) * 98, y: 98 + Math.floor(index / 7) * 150 });
 
+/** The Collected words page: so many words fit below each other. A type with more gets another column. */
+const COLUMN = { width: 134, words: 7 };
+const wordColumns = (() => {
+  let left = LEFT;
+  return PHRASE_ORDER.map((type) => {
+    const all = WORDS.filter((word) => word.type === type);
+    const width = Math.ceil(all.length / COLUMN.words) * COLUMN.width;
+    left += width;
+    return { type, all, left: left - width, middle: left - width / 2 };
+  });
+})();
+
 /** The main menu: the first pages of the notebook. Every button turns a page. */
 export class MenuScene extends Phaser.Scene {
   private page!: Phaser.GameObjects.Container;
@@ -131,17 +143,17 @@ export class MenuScene extends Phaser.Scene {
     const found = WORDS.filter((word) => words.isKnown(word)).length;
     this.page.add(handwriting(this, 560, 74, `${found} of ${total} found`, 28, { dark: 0.8 }));
 
-    // Four columns, one for each type. The word that is pointed at tells what it does.
+    // The word that is pointed at tells what it does.
     let about: Phaser.GameObjects.Image | undefined;
     const tell = (text: string) => {
       about?.destroy();
       about = handwriting(this, MIDDLE, 377, text, Math.min(27, Math.floor((27 * 660) / textWidth(text, 27))), { align: 'center' });
       this.page.add(about);
     };
-    PHRASE_ORDER.forEach((type, column) => {
-      const middle = LEFT + 84 + column * 168;
-      WORDS.filter((word) => word.type === type).forEach((word, i) => {
-        const y = 156 + i * 30;
+    wordColumns.forEach(({ all, left }) => {
+      all.forEach((word, i) => {
+        const middle = left + (Math.floor(i / COLUMN.words) + 0.5) * COLUMN.width;
+        const y = 156 + (i % COLUMN.words) * 30;
         if (!words.isKnown(word)) {
           this.page.add(handwriting(this, middle, y, '?', 27, { align: 'center', dark: 0.75 }));
           return;
@@ -149,7 +161,7 @@ export class MenuScene extends Phaser.Scene {
         // A broken word is crossed out until it is found again.
         this.page.add(wordImage(this, middle, y, word, 29, 'center'));
         const width = textWidth(word.text, 29) + 24;
-        this.choices.add({ x: middle - width / 2, y: y - 23, width, height: 31, point: () => tell(word.about) });
+        this.choices.add({ x: middle - width / 2, y: y - 23, width, height: 30, point: () => tell(word.about) });
       });
     });
 
@@ -228,8 +240,8 @@ function drawHowTo(pencil: Pencil): void {
     [['W', 'S'], 'hold to strike up or down'],
     [['Shift'], 'use your verb, or dive'],
     [['S', 'Space'], 'drop through a ruler'],
-    [['B'], 'open your words'],
-    [['R'], 'start again'],
+    [['1', '2', '3', '4'], 'change your noun'],
+    [['B', 'R'], 'open your words, start again'],
     [['Esc', 'M'], 'this menu, sound on or off'],
   ];
   keys.forEach(([caps, text], i) => {
@@ -261,17 +273,19 @@ function drawHowTo(pencil: Pencil): void {
     pencil.arrow([{ x: end + 12, y: y - 8 }, { x: end + 42, y: y - 8 }], { width: 2 });
     pencil.write(after, end + 56, y, 29);
   };
-  example(237, 'sword', 'BIG sword');
+  example(234, 'sword', 'BIG sword');
 
   const tips = [
     `You can carry ${MAX_WORDS} words.`,
     'Enemies and boxes have words for you.',
+    'Without letters you lose them all.',
+    'Throws and shots go to the crosshair.',
     'A missed parry needs a moment.',
     'Parry in the air to fly up.',
     'Strike down in the air to bounce.',
     'Jump out of a slide to fly far.',
   ];
-  tips.forEach((tip, i) => pencil.write(tip, x, 267 + i * 28.5, 23));
+  tips.forEach((tip, i) => pencil.write(tip, x, 262 + i * 21.6, 21));
 }
 
 /** A computer mouse with one button shaded. */
@@ -286,8 +300,7 @@ function drawMouse(pencil: Pencil, x: number, y: number, button: -1 | 1): void {
 }
 
 function drawWordTypes(pencil: Pencil): void {
-  PHRASE_ORDER.forEach((type, column) => {
-    const middle = LEFT + 84 + column * 168;
+  wordColumns.forEach(({ type, middle }) => {
     const { plural } = WORD_TYPES.find((t) => t.type === type)!;
     pencil.write(plural, middle, 124, 26, { align: 'center', dark: 0.75 });
     const half = textWidth(plural, 26) / 2 + 6;

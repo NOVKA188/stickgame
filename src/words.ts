@@ -21,11 +21,18 @@ export interface Word {
 export const WORDS: Word[] = [
   { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'Left click to swing it. Aim with W and S.' },
   { id: 'hammer', text: 'hammer', type: 'noun', about: 'Slow but strong. Strike down in the air to slam the ground.' },
-  { id: 'boomerang', text: 'boomerang', type: 'noun', about: 'Hits on its way out and back. It also fetches words.' },
+  { id: 'boomerang', text: 'boomerang', type: 'noun', about: 'Throw it at the cursor. It hits both ways, and fetches words.' },
   { id: 'umbrella', text: 'umbrella', type: 'noun', about: 'Hold Space in the air to float. It keeps off what falls on you.' },
   { id: 'spear', text: 'spear', type: 'noun', about: 'Stabs far ahead, but only straight.' },
-  { id: 'bow', text: 'bow', type: 'noun', about: 'Shoots arrows. Aim with W and S.' },
-  { id: 'bomb', text: 'bomb', type: 'noun', about: 'Blows up everything near it, and throws you up.' },
+  { id: 'bow', text: 'bow', type: 'noun', about: 'Shoots arrows at the cursor.' },
+  { id: 'bomb', text: 'bomb', type: 'noun', about: 'Throw it at the cursor. It blows up, and throws you up too.' },
+  { id: 'dagger', text: 'dagger', type: 'noun', about: 'Very quick. From behind it hits twice as hard.' },
+  { id: 'scythe', text: 'scythe', type: 'noun', about: 'Slow and strong. Mows down both sides at once.' },
+  { id: 'whip', text: 'whip', type: 'noun', about: 'Cracks very far ahead, and slaps shots out of the air.' },
+  { id: 'shield', text: 'shield', type: 'noun', about: 'Pushes hard. Keeps off a hit from the front, then it needs a moment.' },
+  { id: 'slingshot', text: 'slingshot', type: 'noun', about: 'Three paper balls at the cursor. Best from close up.' },
+  { id: 'yoyo', text: 'yo-yo', type: 'noun', about: 'Hold the left button, and it spins at the cursor.' },
+  { id: 'pencil', text: 'pencil', type: 'noun', about: 'Draws a line at the cursor that you can stand on.' },
   { id: 'big', text: 'BIG', type: 'adjective', about: 'Your noun reaches further and hits harder.' },
   { id: 'light', text: 'light', type: 'adjective', about: 'Your noun is much quicker.' },
   { id: 'bouncy', text: 'bouncy', type: 'adjective', about: 'Strike down to bounce very high, even off the ground.' },
@@ -64,8 +71,8 @@ const SAVE_KEY = 'stickgame.words';
 
 /**
  * The words he carries, which ones are equipped, and how worn the verbs are. They are his until he is through
- * the last level. Saved in the browser. Emits 'change' after every change, 'break' with the word
- * when a verb breaks, and 'drop' with the word he throws away.
+ * the last level, or loses. Saved in the browser. Emits 'change' after every change, and 'break' with the word
+ * when a verb breaks.
  */
 class WordBook extends Phaser.Events.EventEmitter {
   private found = new Set<string>();
@@ -83,10 +90,14 @@ class WordBook extends Phaser.Events.EventEmitter {
       const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
       // In case there is not enough room for everything: first what is equipped, then the sword and the slide.
       const need = (word: Word) => (saved.equipped?.[word.type] === word.id ? 2 : word.letter ? 1 : 0);
-      const carried = WORDS.filter(({ id }) => saved.found?.includes(id)).sort((a, b) => need(b) - need(a));
+      const kept = WORDS.filter(({ id }) => saved.found?.includes(id))
+        .sort((a, b) => need(b) - need(a))
+        .slice(0, MAX_WORDS);
+      // The order he picked them up in stays.
+      kept.sort((a, b) => saved.found.indexOf(a.id) - saved.found.indexOf(b.id));
       for (const { id } of WORDS) if ((saved.known ?? saved.found)?.includes(id)) this.known.add(id);
       for (const place of saved.emptied ?? []) this.emptied.add(String(place));
-      for (const word of carried.slice(0, MAX_WORDS)) {
+      for (const word of kept) {
         this.found.add(word.id);
         if (word.uses) this.left[word.id] = Phaser.Math.Clamp(Number(saved.left?.[word.id] ?? word.uses) || 0, 0, word.uses);
         if (saved.equipped?.[word.type] === word.id && !this.isBroken(word)) this.equipped[word.type] = word.id;
@@ -138,8 +149,9 @@ class WordBook extends Phaser.Events.EventEmitter {
     return word.uses !== undefined && this.isFound(word) && this.usesLeft(word) === 0;
   }
 
+  /** In the order he picked them up. The nouns are on the keys 1, 2, 3, 4 in this order. */
   foundOf(type: WordType): Word[] {
-    return WORDS.filter((word) => word.type === type && this.isFound(word));
+    return [...this.found].map((id) => WORDS.find((word) => word.id === id)!).filter((word) => word.type === type);
   }
 
   inSlot(type: WordType): Word | undefined {
@@ -170,13 +182,12 @@ class WordBook extends Phaser.Events.EventEmitter {
     this.save();
   }
 
-  /** Throws a word away, to make room for another one. */
+  /** Throws a word away, to make room for another one. It is gone, until he finds it again somewhere. */
   drop(word: Word): void {
     this.found.delete(word.id);
     delete this.left[word.id];
     if (this.equipped[word.type] === word.id) delete this.equipped[word.type];
     this.save();
-    this.emit('drop', word);
   }
 
   /** Takes one use off a verb. The last one breaks it. */
@@ -207,7 +218,14 @@ class WordBook extends Phaser.Events.EventEmitter {
     this.save();
   }
 
-  /** He is through: next time he starts with nothing. The Collected words page still knows them all. */
+  /** Puts a word in its slot, in place of the one that was there. */
+  equip(word: Word): void {
+    if (!this.isFound(word) || this.isBroken(word) || this.inSlot(word.type) === word) return;
+    this.equipped[word.type] = word.id;
+    this.save();
+  }
+
+  /** He is through, or he lost: next time he starts with nothing. The Collected words page still knows them all. */
   startOver(): void {
     this.found.clear();
     this.emptied.clear();

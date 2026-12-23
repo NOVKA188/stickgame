@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { RES, VIEW_H, VIEW_W } from './config';
+import type { Pt } from './pencil';
 import { drawnTexture } from './ui';
 
 /** How long after the browser let the mouse go it is clear why it did. */
@@ -8,6 +9,7 @@ const DECIDE_MS = 60;
 /**
  * Keeps the mouse inside the game while he plays, so a click never lands next to it. Only Esc lets it out.
  * The browser hides the real cursor then, so menus on top of the game draw their own, at `x` and `y`.
+ * What he throws and shoots flies to it too.
  *
  * Emits 'escape' when Esc let it out, 'away' when he went to another window,
  * and 'move' and 'press' for the drawn cursor.
@@ -31,17 +33,24 @@ class Cursor extends Phaser.Events.EventEmitter {
       }, DECIDE_MS);
     });
     document.addEventListener('mousemove', (event) => {
-      if (!this.locked) return;
-      const scale = VIEW_W / canvas.getBoundingClientRect().width;
-      this.x = Phaser.Math.Clamp(this.x + event.movementX * scale, 0, VIEW_W);
-      this.y = Phaser.Math.Clamp(this.y + event.movementY * scale, 0, VIEW_H);
-      this.emit('move');
+      const { left, top, width } = canvas.getBoundingClientRect();
+      const scale = VIEW_W / width;
+      const { locked } = this;
+      // Out of the game it is where the real one is.
+      this.x = Phaser.Math.Clamp(locked ? this.x + event.movementX * scale : (event.clientX - left) * scale, 0, VIEW_W);
+      this.y = Phaser.Math.Clamp(locked ? this.y + event.movementY * scale : (event.clientY - top) * scale, 0, VIEW_H);
+      if (locked) this.emit('move');
     });
     document.addEventListener('mousedown', (event) => this.locked && event.button === 0 && this.emit('press'));
   }
 
   get locked(): boolean {
     return this.canvas !== undefined && document.pointerLockElement === this.canvas;
+  }
+
+  /** The spot in the level that it points at. */
+  inWorld({ worldView }: Phaser.Cameras.Scene2D.Camera): Pt {
+    return { x: worldView.x + this.x, y: worldView.y + this.y };
   }
 
   /** Browsers only allow this right after a click or a key. If they refuse, the next click in the game asks again. */
@@ -72,6 +81,16 @@ export function drawCursor(scene: Phaser.Scene): void {
   show();
   scene.events.on(Phaser.Scenes.Events.UPDATE, show);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, show));
+}
+
+/** Where he aims, while he plays. */
+export function crosshairTexture(scene: Phaser.Scene): string {
+  return drawnTexture(scene, 'crosshair', 34, 34, (pencil) => {
+    pencil.circleAround(9, 9, 16, 16, { width: 1.7, dark: 1.3, wobble: 0.4 });
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      pencil.stroke([{ x: 17 + x * 5, y: 17 + y * 5 }, { x: 17 + x * 14, y: 17 + y * 14 }], { width: 1.9, dark: 1.5, wobble: 0.2, taper: false });
+    }
+  });
 }
 
 /** A short pencil. Its point is at 4,4. */

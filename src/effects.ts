@@ -47,11 +47,11 @@ export function dust(scene: Phaser.Scene, x: number, y: number, count: number): 
 }
 
 /** A pencil line that stays behind for a moment when he is faster than he can run. */
-export function speedLine(scene: Phaser.Scene, x: number, y: number): void {
+export function speedLine(scene: Phaser.Scene, x: number, y: number, upright = false): void {
   const key = drawnTexture(scene, 'speed-line', 44, 10, (pencil) =>
     pencil.stroke([{ x: 4, y: 5 }, { x: 40, y: 5 }], { width: 1.8, dark: 0.9, wobble: 0.6 }),
   );
-  const image = scene.add.image(x, y, key).setScale(1 / RES).setAlpha(0.8);
+  const image = scene.add.image(x, y, key).setScale(1 / RES).setAlpha(0.8).setAngle(upright ? 90 : 0);
   scene.tweens.add({ targets: image, alpha: 0, scaleX: 0.3 / RES, duration: 260, onComplete: () => image.destroy() });
 }
 
@@ -256,4 +256,33 @@ export function bubbles(scene: Phaser.Scene, x: number, y: number, count: number
     const image = scene.add.image(x + (Math.random() - 0.5) * 22, y - Math.random() * 14, key).setScale((0.5 + Math.random() * 0.6) / RES);
     scene.tweens.add({ targets: image, x: image.x + (Math.random() - 0.5) * 20, y: y - 40 - Math.random() * 40, alpha: 0, duration: 600 + Math.random() * 300, onComplete: () => image.destroy() });
   }
+}
+
+/** What a bow, a slingshot or a throw leaves in the air: lines that fly ahead, and a ring that opens. */
+export function release(scene: Phaser.Scene, x: number, y: number, way: Pt, size = 1): void {
+  const key = drawnTexture(scene, 'release', 90, 80, (pencil) => {
+    pencil.stroke(curve([{ x: 26, y: 8 }, { x: 38, y: 24 }, { x: 41, y: 40 }, { x: 38, y: 56 }, { x: 26, y: 72 }], 6), { width: 2.8, dark: 1.6, wobble: 0.3 });
+    pencil.stroke(curve([{ x: 15, y: 18 }, { x: 23, y: 29 }, { x: 25, y: 40 }, { x: 23, y: 51 }, { x: 15, y: 62 }], 6), { width: 2, dark: 1.1, wobble: 0.3 });
+    for (const [line, from, to] of [[24, 50, 72], [32, 54, 86], [40, 52, 78], [48, 54, 88], [56, 50, 70]]) pencil.stroke([{ x: from, y: line }, { x: to, y: line + (line - 40) * 0.25 }], { width: 2.2, dark: 1.4, wobble: 0.2 });
+  });
+  const image = scene.add.image(x, y, key).setOrigin(0.3, 0.5).setRotation(Math.atan2(way.y, way.x)).setScale((0.55 * size) / RES);
+  scene.tweens.add({ targets: image, x: x + way.x * 26 * size, y: y + way.y * 26 * size, scale: size / RES, duration: 150, ease: 'Cubic.out' });
+  scene.tweens.add({ targets: image, alpha: 0, delay: 70, duration: 110, onComplete: () => image.destroy() });
+}
+
+/** The page cracks where something heavy lands on it. The cracks close again after a while. */
+export function crack(scene: Phaser.Scene, x: number, y: number, size = 1): void {
+  const key = drawnTexture(scene, 'crack', 130, 46, (pencil) => {
+    const line = { width: 2.6, dark: 1.8, wobble: 0.3 };
+    for (const side of [-1, 1]) {
+      const at = (far: number, down: number): Pt => ({ x: 65 + side * far, y: 8 + down });
+      pencil.stroke([at(3, 0), at(14, 5), at(22, 2), at(36, 9), at(46, 6), at(60, 11)], line);
+      pencil.stroke([at(14, 5), at(18, 15), at(29, 20), at(32, 30)], { ...line, width: 2.1 });
+      pencil.stroke([at(36, 9), at(43, 19)], { ...line, width: 1.8 });
+    }
+    pencil.stroke([{ x: 65, y: 7 }, { x: 62, y: 18 }, { x: 69, y: 26 }, { x: 65, y: 40 }], line);
+  });
+  const image = scene.add.image(x, y - 3, key).setOrigin(0.5, 0.17).setScale((0.3 * size) / RES, size / RES);
+  scene.tweens.add({ targets: image, scaleX: size / RES, duration: 70, ease: 'Cubic.out' });
+  scene.tweens.add({ targets: image, alpha: 0, delay: 420, duration: 380, onComplete: () => image.destroy() });
 }

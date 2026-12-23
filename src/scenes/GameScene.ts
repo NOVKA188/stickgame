@@ -17,6 +17,7 @@ import { PAGE_W } from '../paper';
 import { Player } from '../Player';
 import { Shot, type ShotPlan } from '../Shot';
 import { sound } from '../sound';
+import { drawSome } from '../stances';
 import { StickyNote } from '../StickyNote';
 import { handwriting } from '../ui';
 import { SMALL, words, WORDS, type Word } from '../words';
@@ -33,9 +34,8 @@ interface Pickup {
   y: number;
   /** The secret place it lies at. */
   secret?: string;
-  /** Still falling, or he has just thrown it away: he cannot pick it up yet. */
+  /** He cannot pick it up yet. */
   falling?: boolean;
-  thrownAway?: boolean;
 }
 
 const wordOf = (id: string) => WORDS.find((word) => word.id === id);
@@ -89,10 +89,8 @@ export class GameScene extends Phaser.Scene implements Arena {
       return new Box(this, x, y, words.isEmptied(place), () => this.unpack(place, x, y));
     });
     words.on('break', this.onBreak, this);
-    words.on('drop', this.throwAway, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       words.off('break', this.onBreak, this);
-      words.off('drop', this.throwAway, this);
       cursor.off('escape', this.openMenu, this);
       cursor.off('away', this.openWords, this);
     });
@@ -101,7 +99,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.physics.world.setBounds(0, 0, level.width, WORLD_H, true, true, false, false);
 
     this.player = new Player(this, this.respawn.x, this.respawn.y);
-    this.player.facing = from;
+    this.player.facing = this.player.heading = from;
     this.shots = [];
     this.mobs = MOBS.filter(({ id }) => from > 0 || !isBoss(id)).flatMap((kind) => {
       if (isBoss(kind.id)) {
@@ -158,6 +156,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** Nothing opens while another page is on top. */
   private openMenu(): void {
     if (!this.scene.isActive()) return;
+    if (this.over && level.index > 0) return this.backToStart(true);
     cursor.free();
     this.scene.pause();
     this.scene.launch('menu', { overGame: true });
@@ -165,7 +164,7 @@ export class GameScene extends Phaser.Scene implements Arena {
 
   /** The words menu. It also opens when he goes to another window, so nothing happens to him. */
   private openWords(): void {
-    if (!this.scene.isActive()) return;
+    if (!this.scene.isActive() || this.over) return;
     this.scene.pause();
     this.scene.launch('equip');
   }
@@ -183,6 +182,7 @@ export class GameScene extends Phaser.Scene implements Arena {
       mob.update(delta);
       if (mob.y > WORLD_H + 2 * TILE) mob.gone = true;
     }
+    drawSome(3);
     if (!this.physics.world.isPaused) this.moveShots(delta);
     for (const box of this.boxes) box.update(delta, player);
     this.ink.update();
@@ -199,8 +199,7 @@ export class GameScene extends Phaser.Scene implements Arena {
 
     const { thrown } = player;
     const near = this.pickups.filter((p) => {
-      if (p.thrownAway && Math.abs(p.x - x) > 70) p.thrownAway = false;
-      if (p.falling || p.thrownAway) return false;
+      if (p.falling) return false;
       const half = p.image.displayWidth / 2;
       if (thrown && Math.abs(p.x - thrown.x) < half + 12 && Math.abs(p.y - 8 - thrown.y) < 30) return true;
       return Math.abs(p.x - x) < half && p.y > y - 74 && p.y < y + 14;
@@ -217,7 +216,7 @@ export class GameScene extends Phaser.Scene implements Arena {
       }
     }
 
-    this.lookAhead = Phaser.Math.Linear(this.lookAhead, LOOK_AHEAD * player.facing, 1 - Math.exp(-delta / 350));
+    this.lookAhead = Phaser.Math.Linear(this.lookAhead, LOOK_AHEAD * player.heading, 1 - Math.exp(-delta / 350));
     this.cameras.main.followOffset.x = -this.lookAhead;
 
     // Time stops and goes on at the end of a frame, so the drawing stays in step with the physics.
@@ -255,7 +254,10 @@ export class GameScene extends Phaser.Scene implements Arena {
     if (mob instanceof Boss) word = level.has(1) ? Phaser.Utils.Array.GetRandom(this.missingWords()) : undefined;
     else if (worn === SMALL) word = undefined;
     else if (worn && Math.random() < WORN.drop) word = worn;
-    else if (kind.drops && Math.random() < kind.drops.chance) word = wordOf(kind.drops.word);
+    else {
+      const drop = kind.drops?.find(({ word: id, chance }) => words.needs(wordOf(id)!) && Math.random() < chance);
+      word = drop && wordOf(drop.word);
+    }
     if (!word || !words.needs(word) || this.pickups.some((pickup) => pickup.word === word)) return;
     sound.play('drop');
     this.letFall(word, tagPlace.x, tagPlace.y);
@@ -300,9 +302,9 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   /** A word flies up and lands on the nearest ground. */
-  private letFall(word: Word, x: number, y: number, thrownAway = false): void {
+  private letFall(word: Word, x: number, y: number): void {
     const place = this.groundBelow(x, y);
-    const pickup = this.layDown(word, x, y, { falling: true, thrownAway });
+    const pickup = this.layDown(word, x, y, { falling: true });
     const { image } = pickup;
     const time = 240 + Math.sqrt(Math.max(0, place.y - y)) * 24;
     this.tweens.killTweensOf(image);
@@ -337,12 +339,6 @@ export class GameScene extends Phaser.Scene implements Arena {
     return this.respawn;
   }
 
-  /** He threw it away in the words menu. It lies at his feet, and he can only take it again after he left it. */
-  private throwAway(word: Word): void {
-    this.placeWord(word);
-    this.letFall(word, this.player.x, this.player.y - 40, true);
-  }
-
   private moveShots(delta: number): void {
     for (const shot of this.shots) {
       // Nothing of a beaten boss can hurt him any more.
@@ -362,17 +358,33 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.cameras.main.fadeIn(260, ...WHITE);
   }
 
-  /** No letters left: the page fades out and starts again. */
+  /** No letters left: he loses all his words, and begins again at the first page of the notebook. */
   private lose(): void {
     this.over = true;
+    // From now on, so nothing brings them back.
+    words.startOver();
+    level.remember(0);
     this.time.delayedCall(900, () => {
+      if (level.index > 0) return this.backToStart();
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.restart());
       this.cameras.main.fadeOut(350, ...WHITE);
     });
   }
 
+  /** Turns all the pages back to the first level, or to the menu. */
+  private backToStart(toMenu = false): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.scene.launch('turn', { way: -1, lost: true, toMenu });
+  }
+
   /** Once he has been at the door of the boss, he does not have to walk there again. */
   private restart(): void {
+    if (this.over) {
+      if (level.index > 0) this.backToStart();
+      else this.scene.restart({});
+      return;
+    }
     const { beforeBoss } = level;
     this.scene.restart({ atBoss: beforeBoss !== undefined && this.respawn.x >= beforeBoss.x });
   }

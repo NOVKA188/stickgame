@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import { HEALTH, MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
+import { crosshairTexture, cursor } from '../cursor';
 import type { BossHealth } from '../Fight';
 import { tallyWidth, textWidth } from '../pencil';
 import { rubAway } from '../rubber';
 import { drawnTexture, handwriting, paperSlip, tallyImage, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words } from '../words';
+import type { GameScene } from './GameScene';
 
 const SIZE = 44;
 const PAD = 6;
@@ -74,6 +76,7 @@ export class HudScene extends Phaser.Scene {
   /** How many words he carries, shown for a moment when that changes. */
   private count?: Phaser.GameObjects.Container;
   private counted = 0;
+  private crosshair!: Phaser.GameObjects.Image;
   private equipped: Phaser.GameObjects.Image[] = [];
 
   constructor() {
@@ -85,6 +88,7 @@ export class HudScene extends Phaser.Scene {
     this.equipped = [];
     this.boss = this.bossSlip = this.count = undefined;
     this.counted = words.count;
+    this.crosshair = this.add.image(0, 0, crosshairTexture(this)).setScale(1 / RES).setDepth(1).setVisible(false);
     this.health = new HealthWord(this, HEALTH.word, 20, LINE);
     this.showHealth();
     this.showBoss();
@@ -102,6 +106,16 @@ export class HudScene extends Phaser.Scene {
       words.off('change', this.showEquipped, this);
       words.off('change', this.showCount, this);
     });
+  }
+
+  /** The crosshair is only there while he holds something that flies to it, and faint until he has it back. */
+  update(): void {
+    const { player } = this.scene.get<GameScene>('game');
+    const playing = this.scene.isActive('game') && !this.scene.isActive('turn') && player.alive;
+    this.crosshair
+      .setPosition(cursor.x, cursor.y)
+      .setVisible(cursor.locked && playing && player.aims)
+      .setAlpha(player.inHand ? 1 : 0.35);
   }
 
   private showHealth(): void {
@@ -152,9 +166,11 @@ export class HudScene extends Phaser.Scene {
   }
 
   private showEquipped(): void {
+    const line = 72;
+    // He lost, and all of them are erased.
+    if (words.count === 0 && this.equipped.length && !this.scene.isActive('equip')) rubAway(this, 24, line, 130, 9);
     this.equipped.forEach((image) => image.destroy());
     this.equipped = [];
-    const line = 72;
     let x = 26;
     for (const type of PHRASE_ORDER) {
       const word = words.inSlot(type);

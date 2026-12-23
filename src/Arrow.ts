@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { ARROW, RES, TILE } from './config';
-import { spark } from './effects';
+import { RES, TILE } from './config';
+import { dust, spark } from './effects';
 import { cellAt } from './level';
+import { drawBall } from './nounArt';
 import type { Pt } from './pencil';
 import { sound } from './sound';
 import { newSwing, type Aim, type Effects, type Flying, type Strike } from './strike';
@@ -9,11 +10,15 @@ import { drawnTexture } from './ui';
 
 /** How an arrow differs, from the adjective. */
 export interface ArrowKind {
+  speed: number;
+  gravity: number;
+  /** Seconds until it is gone. */
+  time: number;
+  /** A paper ball of a slingshot, this thick. */
+  ball?: number;
   damage: number;
   /** Goes on through enemies. */
   big: boolean;
-  /** 1 = normal. */
-  haste: number;
   /** Walls it bounces off before it stays in one. */
   bounces: number;
   push: number;
@@ -22,7 +27,7 @@ export interface ArrowKind {
 
 const solidAt = (x: number, y: number) => cellAt(Math.floor(x / TILE), Math.floor(y / TILE)) === '#';
 
-/** Shot by the bow. It flies almost straight, and stays in the wall it hits for a moment. */
+/** Shot by the bow or the slingshot. An arrow stays in the wall it hits for a moment. */
 export class Arrow implements Flying {
   gone = false;
   private x: number;
@@ -46,10 +51,10 @@ export class Arrow implements Flying {
   ) {
     ({ x: this.x, y: this.y } = from);
     this.before = { ...from };
-    this.vx = way.x * ARROW.speed * kind.haste;
-    this.vy = way.y * ARROW.speed * kind.haste;
+    this.vx = way.x * kind.speed;
+    this.vy = way.y * kind.speed;
     this.bounces = kind.bounces;
-    this.image = scene.add.image(from.x, from.y, arrowTexture(scene, kind)).setOrigin(0.82, 0.5).setScale(1 / RES).setRotation(Math.atan2(this.vy, this.vx));
+    this.image = scene.add.image(from.x, from.y, kind.ball ? ballTexture(scene, kind.ball, kind.effects) : arrowTexture(scene, kind)).setOrigin(kind.ball ? 0.5 : 0.82, 0.5).setScale(1 / RES).setRotation(Math.atan2(this.vy, this.vx));
   }
 
   get strike(): Strike | undefined {
@@ -80,9 +85,9 @@ export class Arrow implements Flying {
   step(dt: number): void {
     if (this.gone) return;
     this.age += dt;
-    if (this.spent || this.age > ARROW.time) return this.remove();
+    if (this.spent || this.age > this.kind.time) return this.remove();
     this.before = { x: this.x, y: this.y };
-    this.vy += ARROW.gravity * dt;
+    this.vy += this.kind.gravity * dt;
     if (solidAt(this.x + this.vx * dt, this.y)) this.meetWall('x');
     if (!this.spent && solidAt(this.x, this.y + this.vy * dt)) this.meetWall('y');
     if (this.spent) return this.stay();
@@ -96,7 +101,7 @@ export class Arrow implements Flying {
       return;
     }
     sound.play('knock');
-    spark(this.scene, this.x, this.y, 0.5);
+    spark(this.scene, this.x, this.y, this.kind.ball ? 0.3 : 0.5);
     if (axis === 'x') this.vx *= -1;
     else this.vy *= -1;
     // It can hit the same enemy again.
@@ -107,6 +112,11 @@ export class Arrow implements Flying {
   private stay(): void {
     const { scene, image } = this;
     this.gone = true;
+    if (this.kind.ball) {
+      dust(scene, this.x, this.y, 2);
+      image.destroy();
+      return;
+    }
     sound.play('knock');
     const angle = Math.atan2(this.vy, this.vx);
     image.setPosition(this.x + Math.cos(angle) * 9, this.y + Math.sin(angle) * 9).setRotation(angle);
@@ -118,7 +128,7 @@ export class Arrow implements Flying {
     if (this.gone) return;
     this.image
       .setPosition(Phaser.Math.Linear(this.before.x, this.x, blend), Phaser.Math.Linear(this.before.y, this.y, blend))
-      .setRotation(Math.atan2(this.vy, this.vx));
+      .setRotation(this.kind.ball ? this.age * 22 : Math.atan2(this.vy, this.vx));
   }
 
   remove(): void {
@@ -143,5 +153,17 @@ function arrowTexture(scene: Phaser.Scene, { big, effects }: ArrowKind): string 
       if (sticky) for (const x of [28, 40]) pencil.stroke([{ x, y }, { x, y: y + 9 }], { width: 3.2, dark: 1.3, wobble: 0.2 });
       if (hungry) pencil.stroke(Array.from({ length: 6 }, (_, i) => ({ x: 24 + i * 4, y: y + (i % 2 ? 6 : 1) })), { width: 1.7, dark: 1.4, wobble: 0.1, taper: false });
     }
+  });
+}
+
+function ballTexture(scene: Phaser.Scene, thick: number, { double = false, burning = false, sticky = false, hungry = false }: Effects): string {
+  const side = thick * 2 + 30;
+  return drawnTexture(scene, `ball:${thick}:${double}:${burning}:${sticky}:${hungry}`, side, side, (pencil) => {
+    const middle = side / 2;
+    if (double) drawBall(pencil, middle + thick * 0.7, middle - thick * 0.7, thick * 0.7);
+    drawBall(pencil, middle, middle, thick);
+    if (burning) for (const x of [-4, 0, 5]) pencil.stroke([{ x: middle + x, y: middle - thick }, { x: middle + x - 4, y: middle - thick - 9 - (x & 3) }], { width: 2.2, dark: 1.5, wobble: 0.3 });
+    if (sticky) pencil.stroke([{ x: middle, y: middle + thick }, { x: middle, y: middle + thick + 8 }], { width: 3.2, dark: 1.4, wobble: 0.2 });
+    if (hungry) pencil.stroke(Array.from({ length: 6 }, (_, i) => ({ x: middle + thick * (i % 2 ? 0.4 : 1), y: middle - 6 + i * 2.6 })), { width: 1.8, dark: 1.6, wobble: 0.1, taper: false });
   });
 }
