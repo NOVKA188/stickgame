@@ -32,7 +32,7 @@ export class Player {
   private figure: Phaser.GameObjects.Sprite;
   private sword: Phaser.GameObjects.Image;
   private swoosh: Phaser.GameObjects.Image;
-  private keys: Record<'left' | 'right' | 'jump' | 'down' | 'noun' | 'verb', Phaser.Input.Keyboard.Key[]>;
+  private keys: Record<'left' | 'right' | 'jump' | 'down' | 'verb', Phaser.Input.Keyboard.Key[]>;
   private coyote = 0;
   private buffer = 0;
   private dropping = 0;
@@ -75,8 +75,7 @@ export class Player {
       right: add('RIGHT', 'D'),
       jump: add('SPACE', 'UP', 'W'),
       down: add('DOWN', 'S'),
-      noun: add('J', 'X'),
-      verb: add('K', 'C'),
+      verb: add('SHIFT'),
     };
     for (const key of this.keys.jump) {
       key.on('down', () => {
@@ -84,7 +83,9 @@ export class Player {
       });
     }
     for (const key of this.keys.down) key.on('down', () => this.dropThroughRuler());
-    for (const key of this.keys.noun) key.on('down', () => this.useNoun());
+    scene.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (pointer.button === 0) this.useNoun();
+    });
     for (const key of this.keys.verb) {
       key.on('down', () => {
         this.slideBuffer = MOVE.jumpBuffer;
@@ -224,7 +225,7 @@ export class Player {
     return true;
   }
 
-  /** The noun key. A sword is the only noun so far. */
+  /** Left mouse button. A sword is the only noun so far. */
   private useNoun(): void {
     if (!words.has('sword') || this.swinging > 0 || this.low) return;
     this.swinging = SWORD.swingTime;

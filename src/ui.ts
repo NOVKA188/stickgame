@@ -83,8 +83,6 @@ export interface Choice {
   width: number;
   height: number;
   pick: () => void;
-  /** Called when the mouse or keyboard lands on this choice. */
-  focus?: () => void;
 }
 
 /** Things you can click. The one you point at, with mouse or arrow keys, gets a pencil circle. */
@@ -125,7 +123,7 @@ export class Choices {
     if (index === this.current || !this.list[index]) return;
     this.list[this.current]?.ring.setVisible(false);
     this.current = index;
-    const { ring, choice } = this.list[index];
+    const { ring } = this.list[index];
     // Uncover the circle from left to right, as if it is being drawn.
     const drawn = { width: 0 };
     ring.setVisible(true).setCrop(0, 0, 0, ring.height);
@@ -135,7 +133,6 @@ export class Choices {
       duration: 170,
       onUpdate: () => ring.active && ring.setCrop(0, 0, drawn.width, ring.height),
     });
-    choice.focus?.();
   }
 
   private onKey(event: KeyboardEvent): void {

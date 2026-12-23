@@ -13,11 +13,13 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | A / D or arrow keys | run |
 | Space, W or up | jump (hold to go higher) |
 | S or down | drop through a ruler |
-| J or X | use your noun (swing the sword) |
-| K or C | use your verb (slide) |
+| Left mouse button | use your noun (swing the sword) |
+| Shift | use your verb (slide) |
 | B | open your words, only while playing |
 | R | back to the start |
 | Esc | main menu |
+
+There is no explaining text inside the game itself. Explanations belong on the How to play page.
 
 ## Work on it from your computer
 
@@ -40,7 +42,7 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | `src/words.ts` | Every word in the game, and which ones are found and equipped |
 | `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, slide and sword sizes |
 | `src/Player.ts` | Controls, movement and what the words do |
-| `src/scenes/` | Main menu, game, equip worksheet and the text on top of the game |
+| `src/scenes/` | Main menu, game, equip menu and the equipped words on top of the game |
 | `src/ui.ts` | Buttons, handwriting and paper slips for the menus |
 | `src/stickman.ts`, `src/sword.ts` | The stick man's poses and animations, and his sword |
 | `src/terrain.ts`, `src/paper.ts` | Drawing of the platforms and the notebook pages |

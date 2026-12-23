@@ -1,7 +1,5 @@
 import { COLORS, PAGE_COLS, TILE } from './config';
-import { Pencil } from './pencil';
 import { WORLD_H } from './level';
-import { colorOf, type WordType } from './words';
 
 export const PAGE_W = PAGE_COLS * TILE;
 
@@ -60,28 +58,5 @@ export function drawPaper(ctx: CanvasRenderingContext2D, rnd: () => number, opti
     ctx.beginPath();
     ctx.arc(holes.x, y, holes.radius - 0.5, Math.PI * 0.9, Math.PI * 1.9);
     ctx.stroke();
-  }
-}
-
-/** The class notes on each page of the level. They sit on the ruled lines, near what they are about. */
-export function drawNotes(pencil: Pencil, page: number): void {
-  const line = (row: number) => row * TILE - 7;
-  const term = (type: WordType, rest: string, x: number, row: number) => {
-    const end = pencil.mark(type, x, line(row), 30, colorOf(type));
-    pencil.write(rest, end + 8, line(row), 30);
-  };
-
-  if (page === 0) {
-    pencil.write('Lesson 1: nouns & adjectives', 144, line(14), 36);
-    term('noun', '= a thing you can hold', 144, 15);
-    pencil.write('run  A D     jump  Space (hold = higher)', 144, line(16), 28);
-    pencil.write('press B to use the words you find', 144, line(17), 28);
-    term('adjective', 'changes the noun', 966, 15);
-  } else if (page === 1) {
-    pencil.write('Lesson 2: verbs', 144, line(12), 40);
-    term('verb', '= something you do', 144, 14);
-  } else if (page === 2) {
-    pencil.write('Lesson 3: adverbs', 144, line(10), 40);
-    term('adverb', 'changes the verb', 144, 12);
   }
 }

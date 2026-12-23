@@ -1,7 +1,6 @@
 import type Phaser from 'phaser';
 import { COLORS, RES } from './config';
 import { curve, Pencil, seeded, type Pt } from './pencil';
-import { drawSword, type Blade } from './sword';
 
 /** Each animation frame is a square this big, with the feet at FEET_Y. */
 const CELL = 104;
@@ -183,18 +182,16 @@ function nearHand(pose: Pose): Pt {
   return { x: shoulder.x + pose.hands[1].x, y: shoulder.y + pose.hands[1].y };
 }
 
-/** Draws one pose with the feet at 0,0. `scale` makes him bigger without making the pencil grain bigger. */
-function drawPose(ctx: CanvasRenderingContext2D, pose: Pose, rnd: () => number, scale = 1): void {
+/** Draws one pose with the feet at 0,0. */
+function drawPose(ctx: CanvasRenderingContext2D, pose: Pose, rnd: () => number): void {
   const pencil = new Pencil(ctx, rnd);
-  const big = (p: Pt): Pt => ({ x: p.x * scale, y: p.y * scale });
-  const thick = scale === 1 ? 1 : scale * 0.72;
   const up = upwards(pose);
   const along = (d: number): Pt => ({ x: pose.hip.x + up.x * d, y: pose.hip.y + up.y * d });
   const shoulder = shoulderOf(pose);
-  const head = big(along(TORSO + HEAD - 1));
+  const head = along(TORSO + HEAD - 1);
 
   const limb = (from: Pt, to: Pt, bone: number, bend: number, dark: number) =>
-    pencil.stroke(curve([from, joint(from, to, bone, bend), to].map(big), 6), { width: 2.8 * thick, dark, wobble: 0.5 });
+    pencil.stroke(curve([from, joint(from, to, bone, bend), to], 6), { width: 2.8, dark, wobble: 0.5 });
   const arm = (i: 0 | 1, dark: number) =>
     limb(shoulder, { x: shoulder.x + pose.hands[i].x, y: shoulder.y + pose.hands[i].y }, ARM, 1, dark);
   const leg = (i: 0 | 1, dark: number) => limb(pose.hip, pose.feet[i], LEG, -1, dark);
@@ -202,29 +199,15 @@ function drawPose(ctx: CanvasRenderingContext2D, pose: Pose, rnd: () => number, 
   // Pressed much harder than the platforms, so he stands out. The far arm and leg are a bit lighter.
   arm(0, 1.5);
   leg(0, 1.5);
-  pencil.sketchLine(big(pose.hip), big(along(TORSO)), { width: 2.7 * thick, dark: 2.2, wobble: 0.4 });
+  pencil.sketchLine(pose.hip, along(TORSO), { width: 2.7, dark: 2.2, wobble: 0.4 });
   leg(1, 2.4);
   arm(1, 2.4);
 
   ctx.fillStyle = COLORS.paper;
   ctx.beginPath();
-  ctx.arc(head.x, head.y, HEAD * scale, 0, Math.PI * 2);
+  ctx.arc(head.x, head.y, HEAD, 0, Math.PI * 2);
   ctx.fill();
-  pencil.loop(head.x, head.y, HEAD * scale, { width: 2.7 * thick, dark: 2.2 });
-}
-
-export const RUN_FRAMES = ANIMS.run.frames.length;
-
-/** One frame of the run, drawn big and holding a sword, for the main menu. */
-export function drawBigRunner(ctx: CanvasRenderingContext2D, frame: number, scale: number, blade: Blade): void {
-  const pose = ANIMS.run.frames[frame];
-  const hand = nearHand(pose);
-  ctx.save();
-  ctx.translate(hand.x * scale, hand.y * scale);
-  ctx.rotate((pose.grip * Math.PI) / 180);
-  drawSword(new Pencil(ctx, seeded(300 + frame)), blade);
-  ctx.restore();
-  drawPose(ctx, pose, seeded(200 + frame), scale);
+  pencil.loop(head.x, head.y, HEAD, { width: 2.7, dark: 2.2 });
 }
 
 /** Where the elbow or knee goes, for two bones of equal length between two points. */

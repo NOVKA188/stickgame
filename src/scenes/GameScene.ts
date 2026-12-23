@@ -1,12 +1,11 @@
 import Phaser from 'phaser';
 import { PAGE_COLS, RES, TILE, VIEW_H, VIEW_W } from '../config';
 import { COLS, gridOf, placesOf, RESPAWNS, WORLD_H, WORLD_W } from '../level';
-import { drawNotes, drawPaper, PAGE_W } from '../paper';
+import { drawPaper, PAGE_W } from '../paper';
 import { Player } from '../Player';
 import { drawTerrain } from '../terrain';
 import { drawnTexture, wordImage } from '../ui';
 import { words, WORDS, type Word } from '../words';
-import type { HudScene } from './HudScene';
 
 /** How far the camera looks ahead of him in the direction he faces. */
 const LOOK_AHEAD = 70;
@@ -92,14 +91,20 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private pickUp({ word }: Pickup): void {
-    for (const pickup of this.pickups.filter((p) => p.word === word)) {
-      this.tweens.killTweensOf(pickup.image);
-      pickup.image.destroy();
-    }
-    this.pickups = this.pickups.filter((p) => p.word !== word);
+  /** The word jumps up and fades away. */
+  private pickUp(pickup: Pickup): void {
+    const { word, image } = pickup;
+    this.pickups = this.pickups.filter((p) => p !== pickup);
+    this.tweens.killTweensOf(image);
+    this.tweens.add({
+      targets: image,
+      y: image.y - 60,
+      alpha: 0,
+      duration: 650,
+      ease: 'Cubic.out',
+      onComplete: () => image.destroy(),
+    });
     words.collect(word);
-    (this.scene.get('hud') as HudScene).announce(word);
   }
 
   private sendBack(point: { x: number; y: number }): void {
@@ -121,11 +126,10 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-/** Paper, notes and platforms never move, so each page is drawn once into a single picture. */
+/** Paper and platforms never move, so each page is drawn once into a single picture. */
 export function pageTexture(scene: Phaser.Scene, page: number): string {
   return drawnTexture(scene, `page-${page}`, PAGE_W, WORLD_H, (pencil, ctx, rnd) => {
     drawPaper(ctx, rnd);
-    drawNotes(pencil, page);
     drawTerrain(pencil, page);
   });
 }

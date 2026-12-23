@@ -1,25 +1,20 @@
 import Phaser from 'phaser';
 import { RES, VIEW_H, VIEW_W } from '../config';
-import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
-import { words, WORD_TYPES, type Word, type WordType } from '../words';
+import { Choices, drawnTexture, useViewCoordinates, wordImage } from '../ui';
+import { PHRASE_ORDER, words, WORD_TYPES, type Word } from '../words';
 
-const W = 700;
-const H = 400;
-const COLUMN = 158;
-const BANK = { x: 34, y: 222 };
+const W = 720;
+const H = 330;
+const TOP = (VIEW_H - H) / 2;
+const COLUMN = 168;
+const LEFT = (W - COLUMN * 4) / 2;
+/** The line of the blanks, and the top of the word lists below them. */
+const BLANK_Y = 92;
+const LIST_Y = 134;
 
-/** Where each blank of the worksheet sentence is. */
-const BLANKS: Record<WordType, { x: number; y: number; width: number }> = {
-  adjective: { x: 170, y: 116, width: 170 },
-  noun: { x: 364, y: 116, width: 170 },
-  verb: { x: 170, y: 176, width: 170 },
-  adverb: { x: 364, y: 176, width: 170 },
-};
-
-/** The worksheet that opens on top of the game with B. Fill in the blanks to equip words. */
+/** Opens on top of the game with B. Each blank sits above the found words that fit in it. */
 export class EquipScene extends Phaser.Scene {
-  private sheet!: Phaser.GameObjects.Container;
-  private hint?: Phaser.GameObjects.Image;
+  private sheet?: Phaser.GameObjects.Container;
 
   constructor() {
     super('equip');
@@ -27,10 +22,16 @@ export class EquipScene extends Phaser.Scene {
 
   create(): void {
     useViewCoordinates(this);
+    this.sheet = undefined;
     this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x2a2620, 0.45).setOrigin(0).setInteractive();
-    this.build();
-    this.sheet.setY(VIEW_H);
-    this.tweens.add({ targets: this.sheet, y: (VIEW_H - H) / 2, duration: 200, ease: 'Cubic.out' });
+    this.build(VIEW_H);
+    this.tweens.addCounter({
+      from: VIEW_H,
+      to: TOP,
+      duration: 200,
+      ease: 'Cubic.out',
+      onUpdate: (tween) => this.sheet?.setY(tween.getValue() ?? TOP),
+    });
 
     const keyboard = this.input.keyboard!;
     keyboard.on('keydown-B', this.close, this);
@@ -43,63 +44,46 @@ export class EquipScene extends Phaser.Scene {
   }
 
   /** Draws the whole sheet again. Runs after every change, so it always shows what is equipped. */
-  private build(focus?: Word): void {
-    const y = this.sheet?.y ?? 0;
+  private build(y: number, focus?: Word): void {
     this.sheet?.destroy();
-    this.hint = undefined;
-    this.sheet = this.add.container((VIEW_W - W) / 2, y);
-    this.sheet.add(this.add.image(-10, -10, this.background()).setOrigin(0).setScale(1 / RES));
+    const sheet = this.add.container((VIEW_W - W) / 2, y);
+    this.sheet = sheet;
+    sheet.add(this.add.image(-10, -10, this.background()).setOrigin(0).setScale(1 / RES));
 
-    const choices = new Choices(this, this.sheet);
-    let focusIndex = 0;
+    const choices = new Choices(this, sheet);
     let count = 0;
+    let focusIndex = 0;
     const addChoice = (word: Word, x: number, top: number, width: number, height: number) => {
-      choices.add({ x, y: top, width, height, pick: () => this.pick(word), focus: () => this.explain(word) });
+      const pick = () => {
+        words.toggle(word);
+        this.build(sheet.y, word);
+      };
+      choices.add({ x, y: top, width, height, pick });
       return count++;
     };
 
-    WORD_TYPES.forEach(({ type }, column) => {
-      const found = words.foundOf(type);
-      const left = BANK.x + column * COLUMN;
-      found.forEach((word, i) => {
-        const baseline = BANK.y + 66 + i * 34;
-        const equipped = words.inSlot(type) === word;
-        this.sheet.add(wordImage(this, left + 14, baseline, word, 28).setAlpha(equipped ? 0.35 : 1));
-        const index = addChoice(word, left + 2, baseline - 25, COLUMN - 26, 35);
+    PHRASE_ORDER.forEach((type, column) => {
+      const left = LEFT + column * COLUMN;
+      const middle = left + COLUMN / 2;
+      const equipped = words.inSlot(type);
+      words.foundOf(type).forEach((word, i) => {
+        const baseline = LIST_Y + 68 + i * 38;
+        sheet.add(wordImage(this, middle, baseline, word, 30, 'center').setAlpha(word === equipped ? 0.3 : 1));
+        const index = addChoice(word, left + 14, baseline - 27, COLUMN - 28, 38);
         if (word === focus) focusIndex = index;
       });
-      if (found.length === 0) this.sheet.add(handwriting(this, left + 14, BANK.y + 66, 'none yet', 24, { dark: 0.45 }));
-
-      const inSlot = words.inSlot(type);
-      if (inSlot) {
-        const blank = BLANKS[type];
-        this.sheet.add(wordImage(this, blank.x + blank.width / 2, blank.y - 6, inSlot, 34, 'center'));
-        addChoice(inSlot, blank.x, blank.y - 38, blank.width, 44);
+      if (equipped) {
+        // Faded when it does nothing because its partner is missing.
+        const alpha = words.missingFor(equipped) ? 0.4 : 1;
+        sheet.add(wordImage(this, middle, BLANK_Y - 8, equipped, 38, 'center').setAlpha(alpha));
+        addChoice(equipped, left + 10, BLANK_Y - 44, COLUMN - 20, 50);
       }
     });
-
-    if (count > 0) choices.focusOn(focusIndex);
-    else this.say('Walk into a word in the level to pick it up.');
-  }
-
-  private pick(word: Word): void {
-    words.toggle(word);
-    this.build(word);
-  }
-
-  private explain(word: Word): void {
-    const missing = words.inSlot(word.type) === word ? words.missingFor(word) : undefined;
-    this.say(missing ? `"${word.text}" needs a ${missing} next to it to do anything.` : `${word.text}: ${word.about}`);
-  }
-
-  private say(text: string): void {
-    this.hint?.destroy();
-    this.hint = handwriting(this, 40, H - 18, text, 25);
-    this.sheet.add(this.hint);
+    choices.focusOn(focusIndex);
   }
 
   private background(): string {
-    return drawnTexture(this, 'worksheet', W + 20, H + 20, (pencil, ctx) => {
+    return drawnTexture(this, 'equip-sheet', W + 20, H + 20, (pencil, ctx) => {
       ctx.translate(10, 10);
       ctx.save();
       ctx.shadowColor = 'rgba(40,30,15,0.45)';
@@ -108,26 +92,12 @@ export class EquipScene extends Phaser.Scene {
       pencil.fillPaper(0, 0, W, H);
       ctx.restore();
 
-      pencil.write('Fill in the blanks', 40, 50, 38);
-      pencil.write('B = back to the game', W - 176, 46, 22, { dark: 0.8 });
-      pencil.sketchLine({ x: 40, y: 62 }, { x: 268, y: 60 }, { width: 2 });
-
-      pencil.write('I have a', 40, 110, 34);
-      pencil.write('and I can', 40, 170, 34);
-      pencil.write(',', 542, 110, 34);
-      pencil.write('.', 542, 170, 34);
-      for (const { type } of WORD_TYPES) {
-        const { x, y, width } = BLANKS[type];
-        pencil.sketchLine({ x, y }, { x: x + width, y }, { width: 2 });
-        pencil.write(type, x + width / 2, y + 17, 18, { align: 'center', dark: 0.7 });
-      }
-
-      pencil.box(BANK.x - 8, BANK.y - 8, COLUMN * 4 + 8, 144, { width: 2 });
-      WORD_TYPES.forEach(({ plural, color }, column) => {
-        const x = BANK.x + column * COLUMN;
-        pencil.highlight(x + 6, BANK.y + 4, COLUMN - 26, 24, color);
-        pencil.write(plural, x + 14, BANK.y + 24, 25);
-        if (column > 0) pencil.stroke([{ x: x - 5, y: BANK.y }, { x: x - 5, y: BANK.y + 128 }], { width: 1.4, dark: 0.5 });
+      PHRASE_ORDER.forEach((type, column) => {
+        const left = LEFT + column * COLUMN;
+        const { plural, color } = WORD_TYPES.find((t) => t.type === type)!;
+        pencil.sketchLine({ x: left + 12, y: BLANK_Y }, { x: left + COLUMN - 12, y: BLANK_Y }, { width: 2.4, dark: 1 });
+        pencil.highlight(left + 12, LIST_Y, COLUMN - 24, 26, color);
+        pencil.write(plural, left + COLUMN / 2, LIST_Y + 21, 26, { align: 'center' });
       });
     });
   }

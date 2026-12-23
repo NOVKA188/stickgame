@@ -16,9 +16,9 @@ export interface Word {
  * and give it an effect where the player uses it (Player.ts asks `words.has('...')`).
  */
 export const WORDS: Word[] = [
-  { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'A weapon to hold. Swing it with J.' },
+  { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'A weapon to hold. Left click to swing it.' },
   { id: 'big', text: 'BIG', type: 'adjective', letter: 'b', about: 'Your noun gets bigger and reaches further.' },
-  { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Press K to slide. Fits under low ceilings.' },
+  { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Press Shift to slide. Fits under low ceilings.' },
   { id: 'quickly', text: 'quickly', type: 'adverb', letter: 'q', about: 'Your verb goes much faster.' },
 ];
 
@@ -28,6 +28,9 @@ export const WORD_TYPES: { type: WordType; plural: string; color: string; about:
   { type: 'verb', plural: 'verbs', color: '#a4e67f', about: 'a move you can do' },
   { type: 'adverb', plural: 'adverbs', color: '#8ed2ff', about: 'changes your verb' },
 ];
+
+/** The order the words are read in: "BIG sword", "slide quickly". */
+export const PHRASE_ORDER: WordType[] = ['adjective', 'noun', 'verb', 'adverb'];
 
 export const colorOf = (type: WordType) => WORD_TYPES.find((t) => t.type === type)!.color;
 

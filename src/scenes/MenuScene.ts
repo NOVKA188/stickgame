@@ -1,14 +1,18 @@
 import Phaser from 'phaser';
-import { RES, SWORD, VIEW_H, VIEW_W } from '../config';
+import { RES, VIEW_H, VIEW_W } from '../config';
 import { drawPaper } from '../paper';
-import { textWidth, type Pencil } from '../pencil';
-import { drawBigRunner, RUN_FRAMES } from '../stickman';
+import { letteringWidth, textWidth, type Pencil } from '../pencil';
 import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
 import { colorOf, words, WORD_TYPES, WORDS, type WordType } from '../words';
 
 type Page = 'contents' | 'how' | 'words' | 'mobs';
 
 const LEFT = 104;
+/** Middle of the paper to the right of the margin line. */
+const MIDDLE = 439;
+const ENTRY_SIZE = 44;
+/** The line each button of the main menu is written on. */
+const entryY = (index: number) => 203 + index * 60;
 const FLIP_MS = 380;
 
 /** The main menu: the first pages of the notebook. Every button turns a page. */
@@ -89,21 +93,12 @@ export class MenuScene extends Phaser.Scene {
       ['Collected words', () => this.turnTo('words')],
       ['Mobs', () => this.turnTo('mobs')],
     ];
-    entries.forEach(([, pick], i) => {
-      this.choices.add({ x: LEFT - 14, y: 172 + i * 60, width: 344, height: 50, pick });
+    entries.forEach(([text, pick], i) => {
+      this.page.add(handwriting(this, MIDDLE, entryY(i), text, ENTRY_SIZE, { align: 'center' }));
+      const width = textWidth(text, ENTRY_SIZE) + 56;
+      this.choices.add({ x: MIDDLE - width / 2, y: entryY(i) - 38, width, height: 52, pick });
     });
     this.choices.focusOn(0);
-
-    const frames = Array.from({ length: RUN_FRAMES }, (_, i) =>
-      drawnTexture(this, `runner-${i}`, 300, 300, (_pencil, ctx) => {
-        ctx.translate(140, 280);
-        drawBigRunner(ctx, i, 3.1, { length: SWORD.big.length * 2, width: SWORD.big.width * 2 });
-      }),
-    );
-    if (!this.anims.exists('big-run')) {
-      this.anims.create({ key: 'big-run', frames: frames.map((key) => ({ key })), frameRate: 11, repeat: -1 });
-    }
-    this.page.add(this.add.sprite(458, 119, frames[0]).setOrigin(0).setScale(1 / RES).play('big-run'));
   }
 
   private backButton(): void {
@@ -164,7 +159,7 @@ export class MenuScene extends Phaser.Scene {
         marginX: 78,
         holes: { x: 40, ys: [80, VIEW_H / 2, VIEW_H - 80], radius: 10 },
       });
-      if (page === 'contents') drawContents(pencil);
+      if (page === 'contents') drawTitle(pencil);
       else pencil.write({ how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
       if (page === 'how') drawHowTo(pencil);
       if (page === 'mobs') drawMobs(pencil);
@@ -172,32 +167,12 @@ export class MenuScene extends Phaser.Scene {
   }
 }
 
-function drawContents(pencil: Pencil): void {
-  const end = pencil.lettering('STICKGAME', LEFT, 36, 74, 13);
-  pencil.sketchLine({ x: LEFT, y: 128 }, { x: end, y: 125 }, { width: 2.4, dark: 1 });
-
-  ['Play', 'How to play', 'Collected words', 'Mobs'].forEach((text, i) => {
-    const y = 204 + i * 60;
-    pencil.write(text, LEFT + 6, y, 42);
-    const start = LEFT + 18 + textWidth(text, 42);
-    for (let x = start; x < LEFT + 284; x += 11) pencil.stroke([{ x, y: y - 3 }, { x: x + 1.6, y: y - 3 }], { width: 2, dark: 0.9, wobble: 0 });
-    pencil.write(String(i + 1), LEFT + 296, y, 38);
-  });
-
-  // The four kinds of words, pointed out on the drawing.
-  const label = (text: string, type: WordType, x: number, y: number) => pencil.mark(text, x, y, 27, colorOf(type));
-  const line = { width: 1.8, dark: 0.9 };
-  label('BIG', 'adjective', 640, 166);
-  pencil.arrow([{ x: 678, y: 166 }, { x: 706, y: 190 }], line);
-  label('sword', 'noun', 712, 306);
-  pencil.arrow([{ x: 726, y: 284 }, { x: 706, y: 262 }], line);
-  label('run', 'verb', 476, 188);
-  pencil.arrow([{ x: 514, y: 188 }, { x: 552, y: 208 }], line);
-  label('quickly', 'adverb', 462, 356);
-  for (const [x, y, length] of [[462, 262, 58], [450, 292, 74], [466, 322, 50]]) {
-    pencil.stroke([{ x, y }, { x: x + length, y: y - 1 }], { width: 2.2, dark: 0.9 });
-  }
-  pencil.sketchLine({ x: 470, y: 401 }, { x: 750, y: 399 }, { width: 2.4, dark: 1 });
+function drawTitle(pencil: Pencil): void {
+  const [text, height, gap] = ['STICKGAME', 84, 15] as const;
+  const width = letteringWidth(text, height, gap);
+  const x = MIDDLE - width / 2;
+  pencil.lettering(text, x, 32, height, gap);
+  pencil.sketchLine({ x: x - 6, y: 135 }, { x: x + width + 6, y: 132 }, { width: 2.4, dark: 1 });
 }
 
 function drawHowTo(pencil: Pencil): void {
@@ -205,8 +180,8 @@ function drawHowTo(pencil: Pencil): void {
     [['A', 'D'], 'run (or arrow keys)'],
     [['Space'], 'jump, hold to go higher'],
     [['S'], 'drop through a ruler'],
-    [['J'], 'use your noun'],
-    [['K'], 'use your verb'],
+    [['Click'], 'use your noun (left button)'],
+    [['Shift'], 'use your verb'],
     [['B'], 'open your words'],
     [['R'], 'back to the start'],
     [['Esc'], 'back to this menu'],

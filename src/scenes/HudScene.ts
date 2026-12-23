@@ -1,13 +1,11 @@
 import Phaser from 'phaser';
-import { VIEW_W } from '../config';
 import { textWidth } from '../pencil';
-import { handwriting, paperSlip, useViewCoordinates, wordImage } from '../ui';
-import { words, type Word } from '../words';
+import { paperSlip, useViewCoordinates, wordImage } from '../ui';
+import { PHRASE_ORDER, words } from '../words';
 
-/** What is written on top of the game: the equipped words, key hints and "new word" messages. */
+/** On top of the game: only the words that are equipped. */
 export class HudScene extends Phaser.Scene {
   private equipped: Phaser.GameObjects.Image[] = [];
-  private message?: Phaser.GameObjects.Container;
 
   constructor() {
     super('hud');
@@ -16,39 +14,16 @@ export class HudScene extends Phaser.Scene {
   create(): void {
     useViewCoordinates(this);
     this.equipped = [];
-    this.message = undefined;
-    const keys = 'B  words     Esc  menu';
-    const width = textWidth(keys, 20) + 24;
-    paperSlip(this, VIEW_W - width - 10, 8, width, 28);
-    handwriting(this, VIEW_W - width + 2, 28, keys, 20);
     this.showEquipped();
     words.on('change', this.showEquipped, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => words.off('change', this.showEquipped, this));
-  }
-
-  /** A strip at the top of the screen, so it never covers him. */
-  announce(word: Word): void {
-    this.message?.destroy();
-    const before = `new ${word.type}:`;
-    const after = '- press B to use it';
-    const wordAt = textWidth(before, 24) + 16;
-    const afterAt = wordAt + textWidth(word.text, 28) + 16;
-    const width = afterAt + textWidth(after, 24);
-    this.message = this.add.container((VIEW_W - width) / 2, -50, [
-      paperSlip(this, -14, 0, width + 28, 38),
-      handwriting(this, 0, 27, before, 24),
-      wordImage(this, wordAt, 28, word, 28),
-      handwriting(this, afterAt, 27, after, 24),
-    ]);
-    this.tweens.add({ targets: this.message, y: 46, duration: 260, ease: 'Back.out' });
-    this.tweens.add({ targets: this.message, y: -50, delay: 3200, duration: 260, ease: 'Cubic.in' });
   }
 
   private showEquipped(): void {
     this.equipped.forEach((image) => image.destroy());
     this.equipped = [];
     let x = 26;
-    for (const type of ['adjective', 'noun', 'verb', 'adverb'] as const) {
+    for (const type of PHRASE_ORDER) {
       const word = words.inSlot(type);
       if (!word) continue;
       // A little extra room between "BIG sword" and "slide quickly".

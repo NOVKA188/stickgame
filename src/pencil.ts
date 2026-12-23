@@ -234,14 +234,13 @@ export class Pencil {
   }
 
   /** Big letters gone over many times until they are bold. Knows the letters in LETTERS only. */
-  lettering(text: string, x: number, y: number, height: number, gap: number): number {
+  lettering(text: string, x: number, y: number, height: number, gap: number): void {
     for (const letter of text) {
-      const glyph = LETTERS[letter];
-      if (!glyph) throw new Error(`No big letter for "${letter}"`);
-      const width = glyph.width * height;
-      for (const path of glyph.paths) {
+      const { width: ratio, paths, round } = LETTERS[letter];
+      const width = ratio * height;
+      for (const path of paths) {
         const points = path.map(([px, py]) => ({ x: x + px * width, y: y + py * height }));
-        const smooth = glyph.round ? curve(points, 10) : points;
+        const smooth = round ? curve(points, 10) : points;
         for (let pass = 0; pass < 8; pass++) {
           const dx = (this.rnd() - 0.5) * height * 0.13;
           const dy = (this.rnd() - 0.5) * height * 0.1;
@@ -250,8 +249,11 @@ export class Pencil {
       }
       x += width + gap;
     }
-    return x - gap;
   }
+}
+
+export function letteringWidth(text: string, height: number, gap: number): number {
+  return [...text].reduce((sum, letter) => sum + LETTERS[letter].width * height + gap, -gap);
 }
 
 interface Letter {
