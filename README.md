@@ -11,12 +11,13 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | Key | Action |
 | --- | --- |
 | A / D or arrow keys | run |
-| Space, W or up | jump (hold to go higher) |
+| Space, W or up | jump (hold to go higher), also off a wall |
 | S or down | drop through a ruler |
 | Left mouse button | use your noun (swing the sword) |
+| Right mouse button | parry, just before a hit lands |
 | Shift | use your verb (slide) |
 | B | open your words, only while playing |
-| R | back to the start |
+| R | start again |
 | Esc | main menu |
 
 There is no explaining text inside the game itself. Explanations belong on the How to play page.
@@ -38,11 +39,12 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 
 | File | What it does |
 | --- | --- |
-| `src/level.ts` | The level, drawn with letters. Edit it to move platforms and words. |
-| `src/words.ts` | Every word in the game, and which ones are found and equipped |
-| `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, slide and sword sizes |
+| `src/level.ts` | The level, drawn with letters. Edit it to move platforms, words and enemies. |
+| `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts` | The enemies: their health, how they behave, and how they are drawn |
+| `src/words.ts` | Every word in the game, how often a verb can be used, and which words are found and equipped |
+| `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, hearts, parry timing, slide and sword |
 | `src/Player.ts` | Controls, movement and what the words do |
-| `src/scenes/` | Main menu, game, equip menu and the equipped words on top of the game |
+| `src/scenes/` | Main menu, game, equip menu, and the hearts and equipped words on top of the game |
 | `src/ui.ts` | Buttons, handwriting and paper slips for the menus |
 | `src/stickman.ts`, `src/sword.ts` | The stick man's poses and animations, and his sword |
 | `src/terrain.ts`, `src/paper.ts` | Drawing of the platforms and the notebook pages |

@@ -9,7 +9,6 @@ export interface PaperOptions {
   lineGap: number;
   firstLine: number;
   marginX: number;
-  holes: { x: number; ys: number[]; radius: number };
 }
 
 const LEVEL_PAPER: PaperOptions = {
@@ -18,12 +17,11 @@ const LEVEL_PAPER: PaperOptions = {
   lineGap: TILE,
   firstLine: 3 * TILE,
   marginX: 3 * TILE,
-  holes: { x: 66, ys: [4.5 * TILE, WORLD_H / 2, WORLD_H - 4.5 * TILE], radius: 13 },
 };
 
-/** Blank notebook page: ruled lines, red margin, punched holes and the fold. */
+/** Blank notebook page: ruled lines, red margin and the fold. */
 export function drawPaper(ctx: CanvasRenderingContext2D, rnd: () => number, options = LEVEL_PAPER): void {
-  const { width, height, holes } = options;
+  const { width, height } = options;
   ctx.fillStyle = COLORS.paper;
   ctx.fillRect(0, 0, width, height);
 
@@ -46,17 +44,5 @@ export function drawPaper(ctx: CanvasRenderingContext2D, rnd: () => number, opti
     shade.addColorStop(1, 'rgba(90,75,50,0)');
     ctx.fillStyle = shade;
     ctx.fillRect(Math.min(from, to), 0, Math.abs(to - from), height);
-  }
-
-  for (const y of holes.ys) {
-    ctx.fillStyle = COLORS.desk;
-    ctx.beginPath();
-    ctx.arc(holes.x, y, holes.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(90,75,50,0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(holes.x, y, holes.radius - 0.5, Math.PI * 0.9, Math.PI * 1.9);
-    ctx.stroke();
   }
 }

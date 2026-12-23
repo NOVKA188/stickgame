@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { RES } from './config';
-import { Pencil, seeded, textWidth } from './pencil';
-import { colorOf, type Word } from './words';
+import { Pencil, seeded, tallyWidth, textWidth } from './pencil';
+import { words, type Word } from './words';
 
 /** Makes a menu scene use the same 800 x 450 coordinates on every screen. */
 export function useViewCoordinates(scene: Phaser.Scene): void {
@@ -33,15 +33,18 @@ export function handwriting(
   y: number,
   text: string,
   size: number,
-  options: { highlight?: string; dark?: number; align?: 'left' | 'center' } = {},
+  options: { dark?: number; align?: 'left' | 'center'; crossed?: boolean } = {},
 ): Phaser.GameObjects.Image {
-  const { highlight, dark = 0.95, align = 'left' } = options;
+  const { dark = 0.95, align = 'left', crossed = false } = options;
   const pad = size * 0.45;
   const width = textWidth(text, size);
   const height = size * 1.75;
-  const key = drawnTexture(scene, `text:${size}:${dark}:${highlight ?? ''}:${text}`, width + pad * 2, height, (pencil) => {
-    if (highlight) pencil.highlight(pad * 0.45, size * 0.28, width + pad * 1.1, size * 1.05, highlight);
+  const key = drawnTexture(scene, `text:${size}:${dark}:${crossed ? 'x' : ''}:${text}`, width + pad * 2, height, (pencil) => {
     pencil.write(text, pad, size * 1.1, size, { dark });
+    if (!crossed) return;
+    const line = { width: 2, dark: 1, wobble: 1.5 };
+    pencil.stroke([{ x: pad * 0.4, y: size }, { x: width + pad * 1.5, y: size * 0.72 }], line);
+    pencil.stroke([{ x: width + pad * 1.4, y: size * 0.95 }, { x: pad * 0.5, y: size * 0.75 }], line);
   });
   return scene.add
     .image(align === 'center' ? x - width / 2 - pad : x - pad, y - size * 1.1, key)
@@ -49,7 +52,7 @@ export function handwriting(
     .setScale(1 / RES);
 }
 
-/** A word with the highlighter color of its type. */
+/** A word, crossed out if it is broken. */
 export function wordImage(
   scene: Phaser.Scene,
   x: number,
@@ -58,7 +61,16 @@ export function wordImage(
   size: number,
   align: 'left' | 'center' = 'left',
 ): Phaser.GameObjects.Image {
-  return handwriting(scene, x, y, word.text, size, { highlight: colorOf(word.type), align });
+  return handwriting(scene, x, y, word.text, size, { align, crossed: words.isBroken(word) });
+}
+
+/** How often a verb can still be used, as counting marks. */
+export function tallyImage(scene: Phaser.Scene, x: number, y: number, count: number, size: number): Phaser.GameObjects.Image {
+  const pad = 6;
+  const key = drawnTexture(scene, `tally:${size}:${count}`, tallyWidth(count, size) + pad * 2, size + pad * 2, (pencil) =>
+    pencil.tally(count, pad, pad + size, size),
+  );
+  return scene.add.image(x - pad, y - size - pad, key).setOrigin(0).setScale(1 / RES);
 }
 
 /** A cut-out piece of paper, so text on top of the game stays readable. */
@@ -110,8 +122,8 @@ export class Choices {
     const zone = this.scene.add.zone(x, y, width, height).setOrigin(0).setInteractive({ useHandCursor: true });
     const index = this.list.length;
     zone.on('pointerover', () => this.enabled && this.focusOn(index));
-    zone.on('pointerdown', () => {
-      if (!this.enabled) return;
+    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (!this.enabled || pointer.button !== 0) return;
       this.focusOn(index);
       choice.pick();
     });

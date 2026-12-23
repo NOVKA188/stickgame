@@ -180,19 +180,16 @@ export class Pencil {
     }
   }
 
-  /** One swipe of a highlighter pen. */
-  highlight(x: number, y: number, width: number, height: number, color: string): void {
-    const { ctx, rnd } = this;
-    ctx.save();
-    ctx.globalAlpha = 0.72;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x + rnd() * 4, y + rnd() * 3);
-    ctx.lineTo(x + width - rnd() * 3, y - rnd() * 2);
-    ctx.lineTo(x + width + rnd() * 3, y + height - rnd() * 3);
-    ctx.lineTo(x - rnd() * 3, y + height + rnd() * 2);
-    ctx.fill();
-    ctx.restore();
+  /** Counting marks in groups of five. `y` is the line they stand on. */
+  tally(count: number, x: number, y: number, size: number): void {
+    const gap = size * TALLY_GAP;
+    for (let i = 0; i < count; i++) {
+      const start = x + Math.floor(i / 5) * size * TALLY_GROUP;
+      const at = start + (i % 5) * gap;
+      const line = { width: 1.8, dark: 1, wobble: 0.6 };
+      if (i % 5 < 4) this.stroke([{ x: at + this.rnd() * 1.5, y: y - size }, { x: at + this.rnd() * 1.5, y }], line);
+      else this.stroke([{ x: start - gap * 0.6, y: y - size * 0.2 }, { x: at - gap * 0.3, y: y - size * 0.8 }], line);
+    }
   }
 
   /** Handwriting. `y` is the line the letters stand on. */
@@ -225,14 +222,6 @@ export class Pencil {
     ctx.restore();
   }
 
-  /** Handwriting with a highlighter swipe behind it. Returns where the swipe ends. */
-  mark(text: string, x: number, y: number, size: number, color: string): number {
-    const width = textWidth(text, size);
-    this.highlight(x - size * 0.2, y - size * 0.74, width + size * 0.4, size * 0.98, color);
-    this.write(text, x, y, size);
-    return x + width + size * 0.2;
-  }
-
   /** Big letters gone over many times until they are bold. Knows the letters in LETTERS only. */
   lettering(text: string, x: number, y: number, height: number, gap: number): void {
     for (const letter of text) {
@@ -254,6 +243,13 @@ export class Pencil {
 
 export function letteringWidth(text: string, height: number, gap: number): number {
   return [...text].reduce((sum, letter) => sum + LETTERS[letter].width * height + gap, -gap);
+}
+
+const TALLY_GAP = 0.3;
+const TALLY_GROUP = 1.65;
+
+export function tallyWidth(count: number, size: number): number {
+  return Math.ceil(count / 5) * size * TALLY_GROUP;
 }
 
 interface Letter {

@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { RES, VIEW_H, VIEW_W } from '../config';
+import { MOB_ORIGIN, mobTexture } from '../mobArt';
+import { mobBook, MOBS } from '../mobs';
 import { drawPaper } from '../paper';
 import { letteringWidth, textWidth, type Pencil } from '../pencil';
 import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
-import { colorOf, words, WORD_TYPES, WORDS, type WordType } from '../words';
+import { words, WORD_TYPES, WORDS } from '../words';
 
 type Page = 'contents' | 'how' | 'words' | 'mobs';
 
@@ -48,6 +50,7 @@ export class MenuScene extends Phaser.Scene {
     if (page === 'contents') this.contents();
     else this.backButton();
     if (page === 'words') this.collectedWords();
+    if (page === 'mobs') this.mobs();
   }
 
   private turnTo(page: Page): void {
@@ -118,6 +121,7 @@ export class MenuScene extends Phaser.Scene {
         const y = 144 + row * 60;
         const known = words.isFound(word);
         this.page.add(handwriting(this, LEFT, y, type, 22, { dark: 0.75 }));
+        // A broken word is crossed out until it is found again.
         if (known) this.page.add([wordImage(this, 210, y, word, 34), handwriting(this, 340, y, word.about, 26)]);
         else this.page.add(handwriting(this, 210, y, '?  ?  ?', 34, { dark: 0.7 }));
         row++;
@@ -149,6 +153,21 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
+  /** The ones he has beaten are drawn in their frame. */
+  private mobs(): void {
+    MOBS.forEach(({ id, name }, i) => {
+      const x = LEFT + 102 + i * 214;
+      if (mobBook.isBeaten(id)) {
+        const scale = 1.7;
+        const picture = this.add.image(x, 268, mobTexture(this, id, 'walk0', scale));
+        this.page.add(picture.setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES));
+        this.page.add(handwriting(this, x, 354, name, 32, { align: 'center' }));
+      } else {
+        this.page.add(handwriting(this, x, 252, '?', 100, { align: 'center', dark: 0.75 }));
+      }
+    });
+  }
+
   private background(page: Page): string {
     return drawnTexture(this, `menu-${page}`, VIEW_W, VIEW_H, (pencil, ctx, rnd) => {
       drawPaper(ctx, rnd, {
@@ -157,7 +176,6 @@ export class MenuScene extends Phaser.Scene {
         lineGap: 30,
         firstLine: 90,
         marginX: 78,
-        holes: { x: 40, ys: [80, VIEW_H / 2, VIEW_H - 80], radius: 10 },
       });
       if (page === 'contents') drawTitle(pencil);
       else pencil.write({ how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
@@ -178,18 +196,23 @@ function drawTitle(pencil: Pencil): void {
 function drawHowTo(pencil: Pencil): void {
   const keys: [string[], string][] = [
     [['A', 'D'], 'run (or arrow keys)'],
-    [['Space'], 'jump, hold to go higher'],
+    [['Space'], 'jump, also off walls'],
     [['S'], 'drop through a ruler'],
-    [['Click'], 'use your noun (left button)'],
+    [['left mouse'], 'use your noun'],
+    [['right mouse'], 'parry'],
     [['Shift'], 'use your verb'],
     [['B'], 'open your words'],
-    [['R'], 'back to the start'],
+    [['R'], 'start again'],
     [['Esc'], 'back to this menu'],
   ];
   keys.forEach(([caps, text], i) => {
     const y = 114 + i * 30;
     let x = LEFT;
     for (const cap of caps) {
+      if (cap.endsWith('mouse')) {
+        drawMouse(pencil, x + 13, y - 9, cap.startsWith('left') ? -1 : 1);
+        continue;
+      }
       const width = cap.length === 1 ? 26 : cap.length * 9 + 16;
       pencil.box(x, y - 17, width, 21, { width: 1.6, dark: 0.9, wobble: 0.4 });
       pencil.write(cap, x + width / 2, y, 21, { align: 'center' });
@@ -198,30 +221,37 @@ function drawHowTo(pencil: Pencil): void {
     pencil.write(text, LEFT + 78, y, 26);
   });
 
-  const x = 446;
-  pencil.write('Find words, then put them together:', x, 114, 26);
-  WORD_TYPES.forEach(({ type, color, about }, i) => {
-    const y = 144 + i * 30;
-    pencil.mark(type, x, y, 25, color);
-    pencil.write(about, x + 92, y, 25);
+  const x = 420;
+  WORD_TYPES.forEach(({ type, about }, i) => {
+    const y = 114 + i * 30;
+    pencil.write(type, x, y, 26);
+    pencil.sketchLine({ x, y: y + 4 }, { x: x + textWidth(type, 26), y: y + 4 }, { width: 1.6, dark: 0.7 });
+    pencil.write(about, x + 104, y, 26);
   });
-  const example = (y: number, before: [string, WordType], after: [string, WordType][]) => {
-    let at = pencil.mark(before[0], x, y, 36, colorOf(before[1]));
-    pencil.arrow([{ x: at + 8, y: y - 10 }, { x: at + 40, y: y - 10 }], { width: 2 });
-    at += 58;
-    for (const [text, type] of after) at = pencil.mark(text, at, y, 36, colorOf(type)) + 14;
+  const example = (y: number, before: string, after: string) => {
+    const end = x + textWidth(before, 38);
+    pencil.write(before, x, y, 38);
+    pencil.arrow([{ x: end + 12, y: y - 10 }, { x: end + 46, y: y - 10 }], { width: 2 });
+    pencil.write(after, end + 62, y, 38);
   };
-  example(294, ['sword', 'noun'], [['BIG', 'adjective'], ['sword', 'noun']]);
-  example(354, ['slide', 'verb'], [['slide', 'verb'], ['quickly', 'adverb']]);
+  example(264, 'sword', 'BIG sword');
+  example(312, 'slide', 'slide quickly');
+
+  pencil.write('A verb breaks when its marks run out.', x, 354, 26);
+  pencil.write('Parry just before a hit lands.', x, 384, 26);
 }
 
-/** There are no mobs in the game yet, so this page only has empty frames. */
-function drawMobs(pencil: Pencil): void {
-  pencil.write('No mobs yet. The ones you meet will be drawn here.', LEFT, 114, 28);
+/** A computer mouse with one button shaded. */
+function drawMouse(pencil: Pencil, x: number, y: number, button: -1 | 1): void {
+  const line = { width: 1.6, dark: 1, wobble: 0.3 };
   for (let i = 0; i < 3; i++) {
-    const x = LEFT + 10 + i * 214;
-    pencil.box(x, 142, 184, 190, { width: 2.2, dark: 0.9 });
-    pencil.write('?', x + 92, 268, 100, { align: 'center', dark: 0.75 });
-    pencil.sketchLine({ x: x + 24, y: 360 }, { x: x + 160, y: 360 }, { width: 1.6, dark: 0.6 });
+    pencil.stroke([{ x: x + button * (2 + i * 2.2), y: y - 9 + i }, { x: x + button * (2 + i * 2.2), y: y - 2 }], { width: 2.4, dark: 1.4, wobble: 0 });
   }
+  pencil.circleAround(x - 9, y - 12, 18, 25, line);
+  pencil.stroke([{ x: x - 8, y: y - 1 }, { x: x + 8, y: y - 1 }], line);
+  pencil.stroke([{ x, y: y - 11 }, { x, y: y - 1 }], line);
+}
+
+function drawMobs(pencil: Pencil): void {
+  MOBS.forEach((_, i) => pencil.box(LEFT + 10 + i * 214, 112, 184, 190, { width: 2.2, dark: 0.9 }));
 }

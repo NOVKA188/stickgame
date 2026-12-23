@@ -1,6 +1,7 @@
 import '@fontsource/caveat/latin-600.css';
 import Phaser from 'phaser';
 import { COLORS, MOVE, RES, VIEW_H, VIEW_W } from './config';
+import { mobBook } from './mobs';
 import { BootScene } from './scenes/BootScene';
 import { EquipScene } from './scenes/EquipScene';
 import { GameScene } from './scenes/GameScene';
@@ -11,6 +12,9 @@ import { words } from './words';
 // All text is drawn into pictures once, so the handwriting font has to be ready first.
 // If it fails to load, the game still starts with the browser's default font.
 await document.fonts.load('600 40px Caveat').catch(() => undefined);
+
+// The right mouse button is the parry, so it must not open the browser's menu.
+window.addEventListener('contextmenu', (event) => event.preventDefault());
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -33,4 +37,4 @@ const game = new Phaser.Game({
 });
 
 // Lets you inspect the running game from the browser console while developing.
-if (import.meta.env.DEV) Object.assign(window, { game, words });
+if (import.meta.env.DEV) Object.assign(window, { game, words, mobBook });

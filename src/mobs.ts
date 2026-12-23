@@ -1,0 +1,51 @@
+export type MobId = 'scribble' | 'inkBottle' | 'eraser';
+
+export interface MobKind {
+  id: MobId;
+  name: string;
+  /** The letter that places it in the level map (see level.ts). */
+  letter: string;
+  health: number;
+  /** Size of the box that hits and can be hit. */
+  width: number;
+  height: number;
+}
+
+/** Every kind of enemy. How each one behaves is in Mob.ts, and how it looks in mobArt.ts. */
+export const MOBS: MobKind[] = [
+  { id: 'scribble', name: 'scribble', letter: 'S', health: 2, width: 30, height: 40 },
+  { id: 'inkBottle', name: 'ink bottle', letter: 'I', health: 2, width: 30, height: 36 },
+  { id: 'eraser', name: 'eraser', letter: 'E', health: 6, width: 52, height: 44 },
+];
+
+const SAVE_KEY = 'stickgame.mobs';
+
+/** The kinds he has beaten at least once. They are drawn on the Mobs page. Saved in the browser. */
+class MobBook {
+  private beaten = new Set<MobId>();
+
+  constructor() {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '[]');
+      if (Array.isArray(saved)) for (const { id } of MOBS) if (saved.includes(id)) this.beaten.add(id);
+    } catch {
+      // Storage is blocked or the save is broken: start with an empty book.
+    }
+  }
+
+  isBeaten(id: MobId): boolean {
+    return this.beaten.has(id);
+  }
+
+  beat(id: MobId): void {
+    if (this.beaten.has(id)) return;
+    this.beaten.add(id);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify([...this.beaten]));
+    } catch {
+      // Storage is blocked: the page is remembered until the game is closed.
+    }
+  }
+}
+
+export const mobBook = new MobBook();

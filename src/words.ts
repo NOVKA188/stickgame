@@ -9,6 +9,8 @@ export interface Word {
   /** The letter that places this word in the level map (see level.ts). */
   letter: string;
   about: string;
+  /** Verbs only: how often it can be used before it breaks. */
+  uses?: number;
 }
 
 /**
@@ -17,32 +19,35 @@ export interface Word {
  */
 export const WORDS: Word[] = [
   { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'A weapon to hold. Left click to swing it.' },
-  { id: 'big', text: 'BIG', type: 'adjective', letter: 'b', about: 'Your noun gets bigger and reaches further.' },
-  { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Press Shift to slide. Fits under low ceilings.' },
+  { id: 'big', text: 'BIG', type: 'adjective', letter: 'b', about: 'Your noun reaches further and hits harder.' },
+  { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Shift to slide. Breaks after 10 uses.', uses: 10 },
   { id: 'quickly', text: 'quickly', type: 'adverb', letter: 'q', about: 'Your verb goes much faster.' },
 ];
 
-export const WORD_TYPES: { type: WordType; plural: string; color: string; about: string }[] = [
-  { type: 'noun', plural: 'nouns', color: '#ffe04a', about: 'a thing you can hold' },
-  { type: 'adjective', plural: 'adjectives', color: '#ffa3cd', about: 'changes your noun' },
-  { type: 'verb', plural: 'verbs', color: '#a4e67f', about: 'a move you can do' },
-  { type: 'adverb', plural: 'adverbs', color: '#8ed2ff', about: 'changes your verb' },
+export const WORD_TYPES: { type: WordType; plural: string; about: string }[] = [
+  { type: 'noun', plural: 'nouns', about: 'a thing you can hold' },
+  { type: 'adjective', plural: 'adjectives', about: 'changes your noun' },
+  { type: 'verb', plural: 'verbs', about: 'a move you can do' },
+  { type: 'adverb', plural: 'adverbs', about: 'changes your verb' },
 ];
 
 /** The order the words are read in: "BIG sword", "slide quickly". */
 export const PHRASE_ORDER: WordType[] = ['adjective', 'noun', 'verb', 'adverb'];
-
-export const colorOf = (type: WordType) => WORD_TYPES.find((t) => t.type === type)!.color;
 
 /** An adjective needs a noun to describe, and an adverb needs a verb. */
 const NEEDS: Partial<Record<WordType, WordType>> = { adjective: 'noun', adverb: 'verb' };
 
 const SAVE_KEY = 'stickgame.words';
 
-/** The words the player has found and which ones are equipped. Saved in the browser. */
+/**
+ * The words the player has found, which ones are equipped, and how worn the verbs are.
+ * Saved in the browser. Emits 'change' after every change and 'break' with the word when a verb breaks.
+ */
 class WordBook extends Phaser.Events.EventEmitter {
   private found = new Set<string>();
   private equipped: Partial<Record<WordType, string>> = {};
+  /** Uses left of each found verb. 0 = broken, until it is picked up again. */
+  private left: Partial<Record<string, number>> = {};
 
   constructor() {
     super();
@@ -51,7 +56,8 @@ class WordBook extends Phaser.Events.EventEmitter {
       for (const word of WORDS) {
         if (!saved.found?.includes(word.id)) continue;
         this.found.add(word.id);
-        if (saved.equipped?.[word.type] === word.id) this.equipped[word.type] = word.id;
+        if (word.uses) this.left[word.id] = Phaser.Math.Clamp(Number(saved.left?.[word.id] ?? word.uses) || 0, 0, word.uses);
+        if (saved.equipped?.[word.type] === word.id && !this.isBroken(word)) this.equipped[word.type] = word.id;
       }
     } catch {
       // Storage is blocked or the save is broken: start with an empty book.
@@ -60,6 +66,14 @@ class WordBook extends Phaser.Events.EventEmitter {
 
   isFound(word: Word): boolean {
     return this.found.has(word.id);
+  }
+
+  usesLeft(word: Word): number {
+    return this.left[word.id] ?? 0;
+  }
+
+  isBroken(word: Word): boolean {
+    return word.uses !== undefined && this.isFound(word) && this.usesLeft(word) === 0;
   }
 
   foundOf(type: WordType): Word[] {
@@ -84,14 +98,28 @@ class WordBook extends Phaser.Events.EventEmitter {
     return needs && !this.equipped[needs] ? needs : undefined;
   }
 
+  /** Picks up a new word, or a broken one again. A broken one goes straight back into its slot if that is free. */
   collect(word: Word): void {
+    if (this.isBroken(word)) this.equipped[word.type] ??= word.id;
     this.found.add(word.id);
+    if (word.uses) this.left[word.id] = word.uses;
     this.save();
+  }
+
+  /** Takes one use off a verb. The last one breaks it. */
+  wear(id: string): void {
+    const word = WORDS.find((w) => w.id === id);
+    if (!word?.uses) return;
+    this.left[id] = Math.max(0, this.usesLeft(word) - 1);
+    const broke = this.isBroken(word);
+    if (broke && this.equipped[word.type] === id) delete this.equipped[word.type];
+    this.save();
+    if (broke) this.emit('break', word);
   }
 
   /** Puts a word in its slot, or takes it out if it was already there. */
   toggle(word: Word): void {
-    if (!this.isFound(word)) return;
+    if (!this.isFound(word) || this.isBroken(word)) return;
     if (this.equipped[word.type] === word.id) delete this.equipped[word.type];
     else this.equipped[word.type] = word.id;
     this.save();
@@ -100,12 +128,14 @@ class WordBook extends Phaser.Events.EventEmitter {
   eraseAll(): void {
     this.found.clear();
     this.equipped = {};
+    this.left = {};
     this.save();
   }
 
   private save(): void {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ found: [...this.found], equipped: this.equipped }));
+      const save = { found: [...this.found], equipped: this.equipped, left: this.left };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     } catch {
       // Storage is blocked: the words last until the page is closed.
     }

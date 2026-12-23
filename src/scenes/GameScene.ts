@@ -1,14 +1,21 @@
 import Phaser from 'phaser';
+import type { Actor } from '../Actor';
+import { Blot } from '../Blot';
 import { PAGE_COLS, RES, TILE, VIEW_H, VIEW_W } from '../config';
+import { dust, snapWord, spark } from '../effects';
 import { COLS, gridOf, placesOf, RESPAWNS, WORLD_H, WORLD_W } from '../level';
+import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
+import { MOBS } from '../mobs';
 import { drawPaper, PAGE_W } from '../paper';
 import { Player } from '../Player';
 import { drawTerrain } from '../terrain';
-import { drawnTexture, wordImage } from '../ui';
+import { drawnTexture, handwriting } from '../ui';
 import { words, WORDS, type Word } from '../words';
 
 /** How far the camera looks ahead of him in the direction he faces. */
 const LOOK_AHEAD = 70;
+/** Paper white, for fading out and in. */
+const WHITE = [251, 247, 236] as const;
 
 interface Pickup {
   word: Word;
@@ -17,8 +24,13 @@ interface Pickup {
   y: number;
 }
 
-export class GameScene extends Phaser.Scene {
-  private player!: Player;
+export class GameScene extends Phaser.Scene implements Arena {
+  player!: Player;
+  private mobs: Mob[] = [];
+  private blots: Blot[] = [];
+  /** Milliseconds that time still stands still. */
+  private frozen = 0;
+  private over = false;
   private respawn = RESPAWNS[0];
   private pickups: Pickup[] = [];
   private lookAhead = 0;
@@ -33,16 +45,21 @@ export class GameScene extends Phaser.Scene {
     for (let page = 0; page < COLS / PAGE_COLS; page++) {
       this.add.image(page * PAGE_W, 0, pageTexture(this, page)).setOrigin(0).setScale(1 / RES);
     }
-    this.placeWords();
+    this.pickups = [];
+    for (const word of WORDS) if (!words.isFound(word) || words.isBroken(word)) this.placeWord(word);
+    words.on('break', this.onBreak, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => words.off('break', this.onBreak, this));
 
     // Walls on the left and right only: he can jump above the page and fall off the bottom.
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H, true, true, false, false);
 
     this.player = new Player(this, this.respawn.x, this.respawn.y);
-    this.physics.add.collider(this.player.box, this.collisionLayer('#'));
-    this.physics.add.collider(this.player.box, this.collisionLayer('-'), undefined, (_box, tile) =>
-      this.player.landsOnRuler((tile as Phaser.Tilemaps.Tile).pixelY),
-    );
+    this.blots = [];
+    this.mobs = MOBS.flatMap((kind) => placesOf(kind.letter).map(({ x, y }) => new MOB_CLASSES[kind.id](this, kind, x, y)));
+    this.standOnPlatforms([this.player, ...this.mobs]);
+    this.frozen = 0;
+    this.over = false;
+    this.physics.world.resume();
 
     this.cameras.main
       .setBounds(0, 0, WORLD_W, WORLD_H)
@@ -51,7 +68,7 @@ export class GameScene extends Phaser.Scene {
       .setDeadzone(VIEW_W * 0.04, VIEW_H * 0.12);
 
     const keyboard = this.input.keyboard!;
-    keyboard.on('keydown-R', () => this.sendBack(RESPAWNS[0]));
+    keyboard.on('keydown-R', () => this.restart());
     keyboard.on('keydown-B', () => {
       this.scene.pause();
       this.scene.launch('equip');
@@ -60,34 +77,90 @@ export class GameScene extends Phaser.Scene {
       this.scene.pause();
       this.scene.launch('menu', { overGame: true });
     });
-    this.scene.launch('hud');
+    if (!this.scene.isActive('hud')) this.scene.launch('hud');
   }
 
   update(_time: number, delta: number): void {
-    this.player.update(delta);
+    const { player } = this;
+    player.update(delta);
+    for (const mob of this.mobs) {
+      mob.update(delta);
+      if (mob.y > WORLD_H + 2 * TILE) mob.gone = true;
+    }
+    if (!this.physics.world.isPaused) this.moveBlots(delta);
+    for (const mob of this.mobs) if (mob.gone) mob.destroy();
+    this.mobs = this.mobs.filter((mob) => !mob.gone);
 
-    const { x, y } = this.player.view;
+    const { x, y } = player.view;
     for (const point of RESPAWNS) if (point.x <= x && point.x > this.respawn.x) this.respawn = point;
-    if (y > WORLD_H + 3 * TILE) this.sendBack(this.respawn);
+    if (y > WORLD_H + 3 * TILE && player.alive) this.fellOff();
+    if (!player.alive && !this.over) this.lose();
 
     const near = this.pickups.find((p) => Math.abs(p.x - x) < p.image.displayWidth / 2 && p.y > y - 74 && p.y < y + 14);
-    if (near) this.pickUp(near);
+    if (near && player.alive) this.pickUp(near);
 
-    this.lookAhead = Phaser.Math.Linear(this.lookAhead, LOOK_AHEAD * this.player.facing, 1 - Math.exp(-delta / 350));
+    this.lookAhead = Phaser.Math.Linear(this.lookAhead, LOOK_AHEAD * player.facing, 1 - Math.exp(-delta / 350));
     this.cameras.main.followOffset.x = -this.lookAhead;
+
+    // Time stops and goes on at the end of a frame, so the drawing stays in step with the physics.
+    if (this.frozen > 0) {
+      if (this.physics.world.isPaused) this.frozen -= delta;
+      else this.physics.world.pause();
+    } else if (this.physics.world.isPaused) this.physics.world.resume();
   }
 
-  /** Words that were already found do not come back. */
-  private placeWords(): void {
-    this.pickups = [];
-    for (const word of WORDS) {
-      if (words.isFound(word)) continue;
-      for (const place of placesOf(word.letter)) {
-        const y = place.y - 18;
-        const image = wordImage(this, place.x, y, word, 32, 'center');
-        this.tweens.add({ targets: image, y: image.y - 7, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-        this.pickups.push({ word, image, x: place.x, y });
-      }
+  freeze(ms: number): void {
+    this.frozen = Math.max(this.frozen, ms);
+  }
+
+  shoot(from: Mob, x: number, y: number): void {
+    this.blots.push(new Blot(this, from, x, y, { x: this.player.x, y: this.player.y - 38 }));
+  }
+
+  private moveBlots(delta: number): void {
+    for (const blot of this.blots) {
+      const result = blot.update(delta, this.player, this.mobs);
+      if (result) this.freeze(result === 'parried' ? 90 : 60);
+      if (result === 'parried') spark(this, this.player.x + this.player.facing * 20, this.player.y - 40);
+    }
+    this.blots = this.blots.filter((blot) => !blot.gone);
+  }
+
+  /** A fall off the page costs a heart. */
+  private fellOff(): void {
+    this.player.loseHeart();
+    if (!this.player.alive) return;
+    this.player.placeAt(this.respawn.x, this.respawn.y);
+    this.cameras.main.fadeIn(260, ...WHITE);
+  }
+
+  /** No hearts left: the page fades out and starts again. */
+  private lose(): void {
+    this.over = true;
+    this.time.delayedCall(900, () => {
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.restart());
+      this.cameras.main.fadeOut(350, ...WHITE);
+    });
+  }
+
+  private restart(): void {
+    this.scene.restart();
+  }
+
+  /** The broken word can be found again where it was the first time. */
+  private onBreak(word: Word): void {
+    snapWord(this, this.player.x, this.player.y - 70, word);
+    dust(this, this.player.x, this.player.y - 80, 8);
+    this.placeWord(word);
+  }
+
+  private placeWord(word: Word): void {
+    for (const place of placesOf(word.letter)) {
+      const y = place.y - 18;
+      // Drawn as whole, also when it is the broken one that comes back.
+      const image = handwriting(this, place.x, y, word.text, 32, { align: 'center' });
+      this.tweens.add({ targets: image, y: image.y - 7, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.pickups.push({ word, image, x: place.x, y });
     }
   }
 
@@ -107,10 +180,15 @@ export class GameScene extends Phaser.Scene {
     words.collect(word);
   }
 
-  private sendBack(point: { x: number; y: number }): void {
-    this.respawn = point;
-    this.player.placeAt(point.x, point.y);
-    this.cameras.main.fadeIn(260, 251, 247, 236);
+  private standOnPlatforms(actors: Actor[]): void {
+    const solid = this.collisionLayer('#');
+    const rulers = this.collisionLayer('-');
+    for (const actor of actors) {
+      this.physics.add.collider(actor.box, solid);
+      this.physics.add.collider(actor.box, rulers, undefined, (_box, tile) =>
+        actor.landsOnRuler((tile as Phaser.Tilemaps.Tile).pixelY),
+      );
+    }
   }
 
   /** An invisible tile layer that only exists for the physics engine. */

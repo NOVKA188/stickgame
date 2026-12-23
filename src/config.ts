@@ -37,6 +37,34 @@ export const MOVE = {
   jumpBuffer: 0.12,
   /** How long rulers are ignored after pressing down on one. */
   dropTime: 0.16,
+
+  /** How fast he slides down a wall while holding towards it. */
+  wallSlideSpeed: 120,
+  /** Height of a wall jump, and how fast it throws him away from the wall. */
+  wallJumpHeight: 118,
+  wallJumpPush: 270,
+  /** He keeps flying away from the wall this long, whatever keys are held. */
+  wallJumpLock: 0.13,
+};
+
+/** Health is counted in hearts. */
+export const HEALTH = {
+  hearts: 5,
+  /** After a hit nothing can hurt him for this long. */
+  safeTime: 1.3,
+  /** How long a hit knocks him out of control. */
+  knockTime: 0.22,
+};
+
+/** Right mouse button. A hit during the window is blocked, and the attacker is dizzy or gets it back. */
+export const PARRY = {
+  window: 0.22,
+  /** After a parry that blocked nothing, he cannot parry or attack for this long. */
+  rest: 0.32,
+  /** Nothing can hurt him for this long after blocking a hit. */
+  safeTime: 0.4,
+  /** How long the attacker is dizzy. Hits on a dizzy enemy count double. */
+  dizzyTime: 1.8,
 };
 
 /** The "slide" verb. The adverb "quickly" multiplies its speed. */
@@ -52,16 +80,15 @@ export const SLIDE = {
 /** The "sword" noun. */
 export const SWORD = {
   swingTime: 0.26,
-  /** Blade length and width, plain and with the adjective "BIG". */
-  plain: { length: 34, width: 6 },
-  big: { length: 66, width: 13 },
+  /** Blade length and width and how much a hit hurts, plain and with the adjective "BIG". */
+  plain: { length: 34, width: 6, damage: 1 },
+  big: { length: 66, width: 13, damage: 2 },
 };
 
 export const COLORS = {
   paper: '#fbf7ec',
   ruledLine: '#a8c3e2',
   marginLine: '#e59a9a',
-  desk: '#cfc6b4',
   /** Graphite, as "r,g,b". */
   pencil: '24,24,30',
 };

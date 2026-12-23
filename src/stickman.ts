@@ -129,6 +129,49 @@ const ANIMS = {
       grip: -4,
     })),
   },
+  // Sliding down a wall that is right in front of him.
+  wall: {
+    fps: 8,
+    frames: frames(2, (i) => ({
+      hip: { x: -3, y: -26 },
+      lean: 0.04,
+      hands: [{ x: 13, y: -13 + i }, { x: -10, y: 12 }],
+      feet: [{ x: 9, y: -13 }, { x: 9, y: -1 - i }],
+      grip: 152,
+    })),
+  },
+  // Whatever he holds is up in front of his face. Without a sword, both arms are.
+  parry: {
+    fps: 10,
+    frames: frames(2, (i) => ({
+      hip: { x: -2, y: -24 },
+      lean: -0.06,
+      hands: [{ x: 14 + i, y: -7 }, { x: 18 + i, y: 1 }],
+      feet: [{ x: -14, y: 0 }, { x: 12, y: 0 }],
+      grip: -84,
+    })),
+  },
+  hurt: {
+    fps: 12,
+    frames: frames(2, (i) => ({
+      hip: { x: 2, y: -26 },
+      lean: -0.5,
+      hands: [{ x: 13, y: -16 + i * 3 }, { x: 20, y: -5 - i * 2 }],
+      feet: [{ x: 6, y: 0 }, { x: 19, y: -9 + i * 2 }],
+      grip: -30,
+    })),
+  },
+  // Flat on his back.
+  dead: {
+    fps: 4,
+    frames: frames(2, () => ({
+      hip: { x: 6, y: -4 },
+      lean: -1.5,
+      hands: [{ x: 10, y: 4 }, { x: -20, y: 2 }],
+      feet: [{ x: 28, y: -1 }, { x: 33, y: -1 }],
+      grip: 178,
+    })),
+  },
   swing: { fps: 16, frames: swing([{ x: -13, y: 0 }, { x: 14, y: 0 }], -25) },
   airSwing: { fps: 16, frames: swing([{ x: -9, y: -2 }, { x: 9, y: -14 }], -28) },
 } satisfies Record<string, Anim>;

@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { RES, VIEW_H, VIEW_W } from '../config';
-import { Choices, drawnTexture, useViewCoordinates, wordImage } from '../ui';
+import { textWidth } from '../pencil';
+import { Choices, drawnTexture, tallyImage, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words, WORD_TYPES, type Word } from '../words';
 
 const W = 720;
 const H = 330;
-const TOP = (VIEW_H - H) / 2;
+/** Low enough to leave the hearts and equipped words visible. */
+const TOP = 96;
 const COLUMN = 168;
 const LEFT = (W - COLUMN * 4) / 2;
 /** The line of the blanks, and the top of the word lists below them. */
@@ -68,7 +70,10 @@ export class EquipScene extends Phaser.Scene {
       const equipped = words.inSlot(type);
       words.foundOf(type).forEach((word, i) => {
         const baseline = LIST_Y + 68 + i * 38;
-        sheet.add(wordImage(this, middle, baseline, word, 30, 'center').setAlpha(word === equipped ? 0.3 : 1));
+        const broken = words.isBroken(word);
+        sheet.add(wordImage(this, middle, baseline, word, 30, 'center').setAlpha(word === equipped || broken ? 0.3 : 1));
+        if (broken) return;
+        if (word.uses) sheet.add(tallyImage(this, middle + textWidth(word.text, 30) / 2 + 10, baseline, words.usesLeft(word), 14));
         const index = addChoice(word, left + 14, baseline - 27, COLUMN - 28, 38);
         if (word === focus) focusIndex = index;
       });
@@ -94,10 +99,9 @@ export class EquipScene extends Phaser.Scene {
 
       PHRASE_ORDER.forEach((type, column) => {
         const left = LEFT + column * COLUMN;
-        const { plural, color } = WORD_TYPES.find((t) => t.type === type)!;
+        const { plural } = WORD_TYPES.find((t) => t.type === type)!;
         pencil.sketchLine({ x: left + 12, y: BLANK_Y }, { x: left + COLUMN - 12, y: BLANK_Y }, { width: 2.4, dark: 1 });
-        pencil.highlight(left + 12, LIST_Y, COLUMN - 24, 26, color);
-        pencil.write(plural, left + COLUMN / 2, LIST_Y + 21, 26, { align: 'center' });
+        pencil.write(plural, left + COLUMN / 2, LIST_Y + 12, 22, { align: 'center', dark: 0.6 });
       });
     });
   }
