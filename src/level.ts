@@ -78,12 +78,6 @@ class Level {
     return { left: entrance[0].x + TILE / 2, right: exit[0].x - TILE / 2, floor: entrance[entrance.length - 1].y };
   }
 
-  /** The last respawn point before the boss. */
-  get beforeBoss(): { x: number; y: number } | undefined {
-    const { arena } = this;
-    return arena && this.respawns.filter(({ x }) => x < arena.left).pop();
-  }
-
   /** As it was when he first came here. With a boss waiting, the way out is shut. */
   reset(boss: boolean): void {
     this.broken.clear();

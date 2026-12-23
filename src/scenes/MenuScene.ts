@@ -278,7 +278,7 @@ function drawHowTo(pencil: Pencil): void {
   const tips = [
     `You can carry ${MAX_WORDS} words.`,
     'Enemies and boxes have words for you.',
-    'Without letters you lose them all.',
+    'Without letters, or with R, they are gone.',
     'Throws and shots go to the crosshair.',
     'A missed parry needs a moment.',
     'Parry in the air to fly up.',

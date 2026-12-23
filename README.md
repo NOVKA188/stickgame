@@ -32,7 +32,7 @@ Only the sword and the slide lie in the levels. All other words come from boxes,
 - **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and hits erase two letters. **forever**: gets up again once. **double**: splits into two small ones. **hungry**: its hits make it healthier. **safely**: a bubble keeps off the first hit.
 - **Beaten, they may drop it.** Many kinds can also drop one certain word without wearing it (see `drops` in `src/mobs.ts`), and every boss but the last one always drops one.
 - **He can carry six words.** The number is on the words page (B). The small cross next to a word throws it out, and then it is gone. He can only find it again in a box or from an enemy.
-- **When he loses all his letters, all his words are gone too,** and he is back at the start of the first level.
+- **When he loses all his letters, all his words are gone too,** and he is back at the start of the first level. R costs him his words as well, but he stays in the same level.
 - **After the last level the words are erased as well,** and the next time starts with none. The Collected words page remembers all he ever had.
 
 Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
@@ -51,7 +51,7 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | Shift | use your verb. A slide in the air is a dive |
 | S + Space | drop through a ruler |
 | B | open your words, only while playing |
-| R | start this level again and keep your words |
+| R | start this level again, without words |
 | Esc | main menu. It also lets the mouse out of the game |
 | M | sound on or off |
 
@@ -83,7 +83,7 @@ There are four levels: ruled paper, squared paper, a sketchbook with white-out, 
 
 A boss waits on the last page of each level: a **stapler**, a **calculator**, **scissors** and a **metronome**, which does everything on the beat. The doors shut behind you, your health is whole again, and the boss's name at the bottom of the screen is its health. Every attack has its own warning and can be dodged or parried. A parried bite or fall makes the boss dizzy, and then it takes more damage. What it shoots flies back when you parry it. At half health it gets faster. Bouncing on its head works once or twice, then it shoots straight up.
 
-If you press R, you start again right at its door. If you lose, it is the very first page again, like everywhere.
+If you press R, you start this level again. If you lose, it is the very first page. Both cost all your words, like everywhere.
 
 There is no explaining text inside the game itself. Explanations belong on the How to play page.
 

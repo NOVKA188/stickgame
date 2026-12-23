@@ -67,13 +67,10 @@ export class GameScene extends Phaser.Scene implements Arena {
     super('game');
   }
 
-  /**
-   * `from` is -1 when he comes back from the next level: then he starts at the end of this one, and its boss is gone.
-   * `atBoss` starts at the door of the boss.
-   */
-  create({ from = 1, atBoss = false }: { from?: number; atBoss?: boolean }): void {
-    const { respawns, beforeBoss, arena } = level;
-    this.respawn = from < 0 ? respawns[respawns.length - 1] : ((atBoss ? beforeBoss : undefined) ?? respawns[0]);
+  /** `from` is -1 when he comes back from the next level: then he starts at the end of this one, and its boss is gone. */
+  create({ from = 1 }: { from?: number }): void {
+    const { respawns, arena } = level;
+    this.respawn = respawns[from < 0 ? respawns.length - 1 : 0];
     this.lookAhead = LOOK_AHEAD * from;
     this.leaving = false;
     level.reset(from > 0);
@@ -378,15 +375,12 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.scene.launch('turn', { way: -1, lost: true, toMenu });
   }
 
-  /** Once he has been at the door of the boss, he does not have to walk there again. */
+  /** From the start of this level, without words. When he lost it is the first level. */
   private restart(): void {
-    if (this.over) {
-      if (level.index > 0) this.backToStart();
-      else this.scene.restart({});
-      return;
-    }
-    const { beforeBoss } = level;
-    this.scene.restart({ atBoss: beforeBoss !== undefined && this.respawn.x >= beforeBoss.x });
+    if (this.leaving) return;
+    if (this.over && level.index > 0) return this.backToStart();
+    words.startOver();
+    this.scene.restart({});
   }
 
   /** Walking off the edge of the last page, or the first, goes to the next level or the one before. After the last level comes the menu. */
