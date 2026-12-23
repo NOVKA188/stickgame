@@ -5,14 +5,14 @@ import { breakApart, dust, scraps, shake, spark } from './effects';
 import { level } from './level';
 import { Mob, type Arena, type State } from './Mob';
 import { warningMarks } from './mobArt';
-import { mobBook, type BossId, type MobKind } from './mobs';
+import { mobBook, type MobKind } from './mobs';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
 import { towards } from './Shot';
 import { sound } from './sound';
 
 /** One of the attacks of a boss. Times are seconds. */
-interface Move {
+export interface Move {
   /** How long it warns before, and how long it catches its breath after. */
   ready: number;
   rest: number;
@@ -37,9 +37,9 @@ const WIND_UP = 0.2;
 const ANNOYED = 1.5;
 const FORGETS = 2.5;
 /** Seconds a shot hangs in front of the boss before it flies. */
-const APPEARS = 0.18;
+export const APPEARS = 0.18;
 /** What a shot does to a boss that gets it back. */
-const RETURNED = 8;
+export const RETURNED = 8;
 
 /**
  * Waits asleep until the fight begins (see Fight.ts). Then it moves closer, picks an attack, warns, attacks and rests.
@@ -253,13 +253,13 @@ export abstract class Boss extends Mob {
   }
 }
 
-const NOWHERE = new Phaser.Geom.Rectangle(0, -9999, 0, 0);
+export const NOWHERE = new Phaser.Geom.Rectangle(0, -9999, 0, 0);
 
 /** Goes most of the way to a value in about this many milliseconds. */
-const follow = (value: number, goal: number, delta: number, time: number) => Phaser.Math.Linear(goal, value, Math.exp(-delta / time));
+export const follow = (value: number, goal: number, delta: number, time: number) => Phaser.Math.Linear(goal, value, Math.exp(-delta / time));
 
 /** Lunges at him with its mouth open, leaps on top of him, and shoots staples. */
-class Stapler extends Boss {
+export class Stapler extends Boss {
   /** How far its mouth is open, in radians. */
   private jaw = 0;
   private fired = 0;
@@ -389,7 +389,7 @@ const LEAP = { speed: 650, time: 0.7 };
 const LYING = { near: 44, far: 168, height: 88 };
 
 /** Shows a sign on its display, and then does what the sign says. */
-class Calculator extends Boss {
+export class Calculator extends Boss {
   protected touchHurts: 'attack' | 'never' = 'never';
   /** Fell over: it lies in front of its feet. */
   private flat = false;
@@ -571,8 +571,3 @@ class Calculator extends Boss {
 const RETURN_PULL = 900;
 /** Seconds the calculator needs to fall over. */
 const FALL_TIME = 0.3;
-
-export const BOSS_CLASSES: Record<BossId, new (arena: Arena, kind: MobKind, x: number, feetY: number) => Boss> = {
-  stapler: Stapler,
-  calculator: Calculator,
-};

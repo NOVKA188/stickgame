@@ -97,6 +97,10 @@ export class Shot {
       this.splash();
       return 'bounced';
     }
+    if (player.strikes.some(({ swats, left, top, right, bottom }) => swats && this.within(left, top, right, bottom))) {
+      this.splash();
+      return undefined;
+    }
     if (this.wait > 0 || !this.hits(player)) return undefined;
     const result = this.shooter.strikeHim(player, { x: this.x - this.vx, y: this.y - this.vy });
     if (result === 'hurt' || result === 'blocked') this.splash();

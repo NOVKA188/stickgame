@@ -172,6 +172,57 @@ export const SOUNDS = {
   win: (k) => {
     [523, 659, 784, 1047, 1319].forEach((from, i) => k.tone({ at: 0.35 + i * 0.1, time: 0.36, from, loud: 0.3, wave: 'triangle' }));
   },
+  arrow: (k) => {
+    k.tone({ time: 0.12, from: 190, to: 120, loud: 0.4, wave: 'triangle' });
+    k.noise({ time: 0.16, from: 1500, to: 4200, loud: 0.26, narrow: 1.2 });
+  },
+  boom: (k) => {
+    k.tone({ time: 0.5, from: 110, to: 28, loud: 1 });
+    k.noise({ time: 0.4, from: 900, to: 120, loud: 0.8, narrow: 0.5 });
+    k.noise({ time: 0.06, from: 3200, to: 1500, loud: 0.5, narrow: 0.6 });
+  },
+  /** A hungry noun has eaten enough. */
+  eat: (k) => {
+    k.noise({ time: 0.05, from: 1200, to: 700, loud: 0.4, narrow: 1.2 });
+    k.noise({ at: 0.09, time: 0.05, from: 1300, to: 700, loud: 0.4, narrow: 1.2 });
+    k.tone({ at: 0.14, time: 0.18, from: 659, to: 784, loud: 0.26, wave: 'triangle' });
+  },
+  /** An enemy burns. */
+  burn: (k) => k.noise({ time: 0.2, from: 2200, to: 900, loud: 0.26, narrow: 0.7 }),
+  whirl: (k) => {
+    for (let i = 0; i < 3; i++) k.noise({ at: i * 0.12, time: 0.13, from: 700, to: 2300, loud: 0.28, narrow: 1 });
+  },
+  /** He is rubbed out, and drawn again. */
+  erase: (k) => {
+    k.noise({ time: 0.06, from: 1400, to: 900, loud: 0.3, narrow: 1.4 });
+    k.noise({ at: 0.06, time: 0.06, from: 1100, to: 1700, loud: 0.3, narrow: 1.4 });
+  },
+  draw: (k) => k.noise({ time: 0.12, from: 1800, to: 4200, loud: 0.32, narrow: 1.6 }),
+  /** Into the ink or out of it, and one stroke in it. */
+  dip: (k) => {
+    k.noise({ time: 0.2, from: 1400, to: 380, loud: 0.4, narrow: 0.7 });
+    k.tone({ at: 0.04, time: 0.12, from: 240, to: 460, loud: 0.22 });
+  },
+  stroke: (k) => k.tone({ time: 0.13, from: 210, to: 420, loud: 0.3 }),
+  /** A sticky note comes off. */
+  peel: (k) => k.noise({ time: 0.2, from: 2600, to: 1200, loud: 0.26, narrow: 1.1 }),
+  /** A box rattles, and its lid flies off. */
+  rattle: (k) => {
+    for (let i = 0; i < 4; i++) k.tone({ at: i * 0.075, time: 0.05, from: i % 2 ? 300 : 240, to: 180, loud: 0.3, wave: 'triangle' });
+  },
+  open: (k) => {
+    k.noise({ time: 0.08, from: 1500, to: 3200, loud: 0.5, narrow: 0.7 });
+    [392, 523, 659, 784, 1047].forEach((from, i) => k.tone({ at: 0.05 + i * 0.06, time: 0.2, from, loud: 0.26, wave: 'triangle' }));
+  },
+  /** The bubble around an enemy with "safely". */
+  pop: (k) => k.tone({ time: 0.08, from: 900, to: 1600, loud: 0.34, wave: 'triangle' }),
+  tick: (k) => k.tone({ time: 0.05, from: 1500, to: 1300, loud: 0.4, wave: 'square' }),
+  tock: (k) => k.tone({ time: 0.06, from: 900, to: 780, loud: 0.45, wave: 'square' }),
+  /** Two blades close. */
+  snip: (k) => {
+    k.noise({ time: 0.07, from: 2400, to: 5200, loud: 0.5, narrow: 1.8 });
+    k.tone({ at: 0.05, time: 0.05, from: 2100, to: 1900, loud: 0.24, wave: 'triangle' });
+  },
   page: (k) => k.noise({ time: 0.3, from: 900, to: 3200, loud: 0.3, narrow: 0.6 }),
   click: (k) => k.noise({ time: 0.05, from: 2400, to: 3000, loud: 0.2, narrow: 1.5 }),
 } satisfies Record<string, (kit: Kit) => void>;

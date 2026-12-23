@@ -13,9 +13,9 @@ export const pageCount = () => level.cols / PAGE_COLS;
 /** Paper and platforms never move, so each page is drawn once into a single picture. */
 export function pageTexture(scene: Phaser.Scene, page: number): string {
   return drawnTexture(scene, keyOf(level.index, page), PAGE_W, WORLD_H, (pencil, ctx, rnd) => {
-    drawPaper(ctx, rnd, { ...LEVEL_PAPER, squared: level.plan.paper === 'squared' });
-    drawTerrain(pencil, page);
-    if (page === pageCount() - 1 && level.has(1)) drawCurl(pencil, ctx, LEVELS[level.index + 1].paper === 'squared');
+    drawPaper(ctx, rnd, { ...LEVEL_PAPER, kind: level.plan.paper });
+    drawTerrain(pencil, ctx, page);
+    if (page === pageCount() - 1 && level.has(1)) drawCurl(pencil, ctx, LEVELS[level.index + 1].paper);
   });
 }
 

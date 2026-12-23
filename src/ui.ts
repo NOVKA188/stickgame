@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { RES } from './config';
+import { cursor } from './cursor';
 import { Pencil, seeded, tallyWidth, textWidth } from './pencil';
 import { words, type Word } from './words';
 
@@ -110,8 +111,26 @@ export class Choices {
     private parent: Phaser.GameObjects.Container,
   ) {
     const onKey = (event: KeyboardEvent) => this.onKey(event);
+    const onMove = () => this.enabled && this.focusOn(this.under());
+    const onPress = () => this.enabled && this.list[this.under()]?.choice.pick?.();
     scene.input.keyboard!.on('keydown', onKey);
-    parent.once(Phaser.GameObjects.Events.DESTROY, () => scene.input.keyboard?.off('keydown', onKey));
+    cursor.on('move', onMove);
+    cursor.on('press', onPress);
+    parent.once(Phaser.GameObjects.Events.DESTROY, () => {
+      scene.input.keyboard?.off('keydown', onKey);
+      cursor.off('move', onMove);
+      cursor.off('press', onPress);
+    });
+  }
+
+  /** The choice the drawn cursor is on. The last one is on top. */
+  private under(): number {
+    const [x, y] = [cursor.x - this.parent.x, cursor.y - this.parent.y];
+    let found = -1;
+    this.list.forEach(({ choice: c }, i) => {
+      if (x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height) found = i;
+    });
+    return found;
   }
 
   add(choice: Choice): void {
@@ -123,9 +142,10 @@ export class Choices {
     const ring = this.scene.add.image(x - pad, y - pad, key).setOrigin(0).setScale(1 / RES).setVisible(false);
     const zone = this.scene.add.zone(x, y, width, height).setOrigin(0).setInteractive({ useHandCursor: true });
     const index = this.list.length;
-    zone.on('pointerover', () => this.enabled && this.focusOn(index));
+    // While the game keeps the real cursor, it stands still somewhere.
+    zone.on('pointerover', () => this.enabled && !cursor.locked && this.focusOn(index));
     zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (!this.enabled || pointer.button !== 0) return;
+      if (!this.enabled || cursor.locked || pointer.button !== 0) return;
       this.focusOn(index);
       choice.pick?.();
     });

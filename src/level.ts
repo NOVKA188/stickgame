@@ -9,12 +9,17 @@ const SAVE_KEY = 'stickgame.level';
 /** The doors of the place where the boss is: the way in, and the way out. */
 export type DoorLetter = '[' | ']';
 
+/** Solid blocks that are not plain paper: white-out, rubber and glue. */
+const GROUNDS = 'weg';
+
 /** The level he is in. Remembers it in the browser, so Play goes on where he was. */
 class Level {
   index = 0;
   /** Cracked blocks he has broken since the level started. */
   private broken = new Set<string>();
   private shut = new Set<DoorLetter>();
+  /** Sticky notes that have come off. */
+  private fallen = new Set<string>();
 
   constructor() {
     // Add ?level=2 to the address to begin there.
@@ -77,6 +82,7 @@ class Level {
   /** As it was when he first came here. With a boss waiting, the way out is shut. */
   reset(boss: boolean): void {
     this.broken.clear();
+    this.fallen.clear();
     this.shut = new Set(boss ? [']'] : []);
   }
 
@@ -96,6 +102,15 @@ class Level {
   isBroken(col: number, row: number): boolean {
     return this.broken.has(`${col},${row}`);
   }
+
+  setNote(col: number, row: number, there: boolean): void {
+    if (there) this.fallen.delete(`${col},${row}`);
+    else this.fallen.add(`${col},${row}`);
+  }
+
+  hasNote(col: number, row: number): boolean {
+    return !this.fallen.has(`${col},${row}`);
+  }
 }
 
 export const level = new Level();
@@ -113,13 +128,30 @@ export function letterAt(col: number, row: number): string {
   return level.plan.map[row]?.[col] ?? '.';
 }
 
-/** What is at this column and row right now: a cracked block is solid until it breaks, and a door while it is shut. */
+/** Whether this letter is a block that never changes. */
+export const isBlock = (letter: string) => letter === '#' || (letter !== '' && GROUNDS.includes(letter));
+
+/** What is at this column and row right now: a cracked block is solid until it breaks, and a door while it is shut. A sticky note is like a ruler. */
 export function cellAt(col: number, row: number): string {
   const letter = letterAt(col, row);
+  if (isBlock(letter)) return '#';
+  if (letter === 'n') return level.hasNote(col, row) ? '-' : '.';
   if (letter === '[' || letter === ']') return level.isShut(letter) ? '#' : '.';
   if (letter !== 'x') return letter;
   return level.isBroken(col, row) ? '.' : '#';
 }
+
+/** Ink ('i'), wind ('u') or plain air ('.'). A word or an enemy that is placed in the middle of it does not make a hole in it. */
+export function airAt(col: number, row: number): string {
+  const here = letterAt(col, row);
+  if (here === 'i' || here === 'u' || here === '.') return here;
+  if (here === '^') return airAt(col, row - 1);
+  if ('#-xn[]'.includes(here) || isBlock(here)) return '.';
+  return ['i', 'u'].find((air) => letterAt(col - 1, row) === air || letterAt(col + 1, row) === air) ?? '.';
+}
+
+/** Whether something can stand on this. */
+export const holds = (col: number, row: number) => '#-'.includes(cellAt(col, row));
 
 /** Tile grid for the physics engine: 0 where there is `kind`, -1 elsewhere. */
 export function gridOf(kind: '#' | '-'): number[][] {
@@ -132,3 +164,6 @@ export function placesOf(letter: string): { x: number; y: number }[] {
     [...row].flatMap((cell, c) => (cell === letter ? [{ x: (c + 0.5) * TILE, y: (r + 1) * TILE }] : [])),
   );
 }
+
+/** Ink with nothing above it. Under a wall that hangs into a pool there is no surface. */
+export const isSurface = (col: number, row: number) => airAt(col, row) === 'i' && airAt(col, row - 1) !== 'i' && !isBlock(letterAt(col, row - 1));

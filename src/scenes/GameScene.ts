@@ -1,9 +1,13 @@
 import Phaser from 'phaser';
 import type { Actor } from '../Actor';
-import { Boss, BOSS_CLASSES } from '../Boss';
+import { Boss } from '../Boss';
+import { BOSS_CLASSES } from '../bosses';
+import { InkSurface, Wind } from '../air';
+import { Box } from '../Box';
 import { RES, TILE, VIEW_H, VIEW_W, WORN } from '../config';
 import { Crack } from '../Crack';
-import { dust, snapWord, spark } from '../effects';
+import { cursor } from '../cursor';
+import { dust, scraps, snapWord, spark } from '../effects';
 import { Fight } from '../Fight';
 import { cellAt, gridOf, letterAt, level, placesOf, ROWS, WORLD_H } from '../level';
 import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
@@ -13,8 +17,9 @@ import { PAGE_W } from '../paper';
 import { Player } from '../Player';
 import { Shot, type ShotPlan } from '../Shot';
 import { sound } from '../sound';
+import { StickyNote } from '../StickyNote';
 import { handwriting } from '../ui';
-import { words, WORDS, type Word } from '../words';
+import { SMALL, words, WORDS, type Word } from '../words';
 
 /** How far the camera looks ahead of him in the direction he faces. */
 const LOOK_AHEAD = 70;
@@ -48,6 +53,11 @@ export class GameScene extends Phaser.Scene implements Arena {
   private respawn = { x: 0, y: 0 };
   private cracks: Crack[] = [];
   private solid!: Phaser.Tilemaps.TilemapLayer;
+  private rulers!: Phaser.Tilemaps.TilemapLayer;
+  private notes: StickyNote[] = [];
+  private boxes: Box[] = [];
+  private ink!: InkSurface;
+  private wind!: Wind;
   private pickups: Pickup[] = [];
   private lookAhead = 0;
   /** The word he stands at while he has no room for it. */
@@ -74,11 +84,17 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.refused = undefined;
     for (const word of WORDS) if (!words.isFound(word) || words.isBroken(word)) this.placeWord(word);
     this.fillSecrets();
+    this.boxes = placesOf('*').map(({ x, y }) => {
+      const place = `box:${level.index}:${x}:${y}`;
+      return new Box(this, x, y, words.isEmptied(place), () => this.unpack(place, x, y));
+    });
     words.on('break', this.onBreak, this);
     words.on('drop', this.throwAway, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       words.off('break', this.onBreak, this);
       words.off('drop', this.throwAway, this);
+      cursor.off('escape', this.openMenu, this);
+      cursor.off('away', this.openWords, this);
     });
 
     // Walls on the left and right only: he can jump above the page and fall off the bottom.
@@ -95,14 +111,30 @@ export class GameScene extends Phaser.Scene implements Arena {
       const MobClass = MOB_CLASSES[kind.id];
       return placesOf(kind.letter).map(({ x, y }) => new MobClass(this, kind, x, y, this.wordFor(kind, x, y)));
     });
-    this.standOnPlatforms([this.player, ...this.mobs]);
+    this.solid = this.collisionLayer('#');
+    this.rulers = this.collisionLayer('-');
+    for (const actor of [this.player, ...this.mobs]) this.standOnPlatforms(actor);
+    this.notes = [];
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < level.cols; col++) {
+        if (letterAt(col, row) !== 'n' || letterAt(col - 1, row) === 'n') continue;
+        let long = 1;
+        while (letterAt(col + long, row) === 'n') long++;
+        this.notes.push(new StickyNote(this, col, row, long, this.rulers));
+      }
+    }
+    this.ink = new InkSurface(this);
+    this.wind = new Wind(this);
     const boss = this.mobs.find((mob) => mob instanceof Boss);
     this.fight = arena && new Fight(this, this.player, boss, this.solid, arena, () => this.followHim());
     this.cracks = [];
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < level.cols; col++) if (letterAt(col, row) === 'x') this.cracks.push(new Crack(this, col, row));
     }
-    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.breakBlocks, this);
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, (dt: number) => {
+      this.breakBlocks();
+      for (const note of this.notes) note.step(dt, this.player);
+    });
     this.frozen = 0;
     this.over = false;
     this.physics.world.resume();
@@ -112,17 +144,30 @@ export class GameScene extends Phaser.Scene implements Arena {
 
     const keyboard = this.input.keyboard!;
     keyboard.on('keydown-R', () => this.restart());
-    keyboard.on('keydown-B', () => {
-      this.scene.pause();
-      this.scene.launch('equip');
-    });
-    keyboard.on('keydown-ESC', () => this.openMenu());
+    keyboard.on('keydown-B', this.openWords, this);
+    keyboard.on('keydown-ESC', this.openMenu, this);
+    // The mouse stays in the game until Esc. If the browser did not take it when he pressed Play, a click does it.
+    const takeCursor = () => cursor.lock();
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, takeCursor);
+    this.input.on(Phaser.Input.Events.POINTER_DOWN_OUTSIDE, takeCursor);
+    cursor.on('escape', this.openMenu, this);
+    cursor.on('away', this.openWords, this);
     if (!this.scene.isActive('hud')) this.scene.launch('hud');
   }
 
+  /** Nothing opens while another page is on top. */
   private openMenu(): void {
+    if (!this.scene.isActive()) return;
+    cursor.free();
     this.scene.pause();
     this.scene.launch('menu', { overGame: true });
+  }
+
+  /** The words menu. It also opens when he goes to another window, so nothing happens to him. */
+  private openWords(): void {
+    if (!this.scene.isActive()) return;
+    this.scene.pause();
+    this.scene.launch('equip');
   }
 
   private followHim(): void {
@@ -139,6 +184,9 @@ export class GameScene extends Phaser.Scene implements Arena {
       if (mob.y > WORLD_H + 2 * TILE) mob.gone = true;
     }
     if (!this.physics.world.isPaused) this.moveShots(delta);
+    for (const box of this.boxes) box.update(delta, player);
+    this.ink.update();
+    this.wind.update(delta);
     this.fight?.update();
     for (const mob of this.mobs) if (mob.gone) mob.destroy();
     this.mobs = this.mobs.filter((mob) => !mob.gone);
@@ -202,18 +250,45 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** It may lose the word it wears, or one that its kind always has. The boss of a level always loses one. */
   beaten(mob: Mob): void {
     const { worn, kind, tagPlace } = mob;
+    if (worn?.id === 'double') this.split(mob);
     let word: Word | undefined;
     if (mob instanceof Boss) word = level.has(1) ? Phaser.Utils.Array.GetRandom(this.missingWords()) : undefined;
+    else if (worn === SMALL) word = undefined;
     else if (worn && Math.random() < WORN.drop) word = worn;
     else if (kind.drops && Math.random() < kind.drops.chance) word = wordOf(kind.drops.word);
-    if (!word || words.isFound(word) || this.pickups.some((pickup) => pickup.word === word)) return;
+    if (!word || !words.needs(word) || this.pickups.some((pickup) => pickup.word === word)) return;
     sound.play('drop');
     this.letFall(word, tagPlace.x, tagPlace.y);
   }
 
+  /** One with "double" becomes two small ones. They jump apart. */
+  private split({ kind, x, y }: Mob): void {
+    if (isBoss(kind.id)) return;
+    const MobClass = MOB_CLASSES[kind.id];
+    for (const side of [-1, 1]) {
+      const free = cellAt(Math.floor((x + side * (kind.width / 2 + 14)) / TILE), Math.floor((y - 10) / TILE)) !== '#';
+      const small = new MobClass(this, kind, free ? x + side * 16 : x, y, SMALL);
+      this.standOnPlatforms(small);
+      small.jumpOut(side);
+      this.mobs.push(small);
+    }
+  }
+
   /** Words he does not have, and that lie nowhere. The sword and the slide have their own places. */
   private missingWords(): Word[] {
-    return WORDS.filter((word) => !word.letter && !words.isFound(word) && !this.pickups.some((pickup) => pickup.word === word));
+    return WORDS.filter((word) => !word.letter && words.needs(word) && !this.pickups.some((pickup) => pickup.word === word));
+  }
+
+  /** What is in a box: a noun, or an adjective when he has seen them all. With nothing left to find it is all his letters. */
+  private unpack(place: string, x: number, y: number): void {
+    words.empty(place);
+    const missing = this.missingWords();
+    const word = Phaser.Utils.Array.GetRandom(missing.filter(({ type }) => type === 'noun')) ?? Phaser.Utils.Array.GetRandom(missing.filter(({ type }) => type === 'adjective'));
+    if (word) this.letFall(word, x, y - 40);
+    else {
+      this.player.heal();
+      scraps(this, x, y - 40, 8);
+    }
   }
 
   private fillSecrets(): void {
@@ -252,7 +327,9 @@ export class GameScene extends Phaser.Scene implements Arena {
     for (let aside = 0; aside < 14; aside++) {
       for (const c of [col - aside, col + aside]) {
         for (let row = Math.max(0, Math.floor(y / TILE)); row < ROWS; row++) {
-          if (!'#-'.includes(cellAt(c, row)) || cellAt(c, row - 1) === '#') continue;
+          if (!'#-'.includes(cellAt(c, row)) || cellAt(c, row - 1) === '#' || letterAt(c, row) === 'n') continue;
+          // Not between pencil tips.
+          if (letterAt(c, row - 1) === '^') break;
           return { x: aside ? (c + 0.5) * TILE : x, y: row * TILE };
         }
       }
@@ -377,16 +454,9 @@ export class GameScene extends Phaser.Scene implements Arena {
     words.collect(word);
   }
 
-  private standOnPlatforms(actors: Actor[]): void {
-    const solid = this.collisionLayer('#');
-    this.solid = solid;
-    const rulers = this.collisionLayer('-');
-    for (const actor of actors) {
-      this.physics.add.collider(actor.box, solid);
-      this.physics.add.collider(actor.box, rulers, undefined, (_box, tile) =>
-        actor.landsOnRuler((tile as Phaser.Tilemaps.Tile).pixelY),
-      );
-    }
+  private standOnPlatforms(actor: Actor): void {
+    this.physics.add.collider(actor.box, this.solid);
+    this.physics.add.collider(actor.box, this.rulers, undefined, (_box, tile) => actor.landsOnRuler((tile as Phaser.Tilemaps.Tile).pixelY));
   }
 
   /** An invisible tile layer that only exists for the physics engine. */

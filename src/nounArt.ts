@@ -91,6 +91,47 @@ function drawUmbrella(pencil: Pencil, { length, width }: Blade): void {
   pencil.stroke([{ x: tip, y: 0 }, { x: length, y: 0 }], { width: 2.4, dark: 1.7, wobble: 0.1 });
 }
 
+/** A long shaft with a point like a leaf. */
+function drawSpear(pencil: Pencil, { length, width }: Blade): void {
+  const line = { width: 2.2, dark: 1.6, wobble: 0.3, taper: false };
+  const neck = length - width * 3.2;
+  for (const y of [-1.4, 1.4]) pencil.stroke([{ x: -24, y }, { x: neck, y }], { width: 1.9, dark: 1.4, wobble: 0.4 });
+  const half = width * 0.95;
+  const point = [{ x: neck, y: 0 }, { x: neck + width * 0.9, y: -half }, { x: length, y: 0 }, { x: neck + width * 0.9, y: half }];
+  pencil.fillShape(point);
+  pencil.stroke([...point, point[0]], line);
+  pencil.stroke([{ x: neck + 2, y: 0 }, { x: length - 5, y: 0 }], { width: 1.4, dark: 0.9, wobble: 0.1 });
+  // Wound with a thread below the point.
+  for (let i = 0; i < 3; i++) pencil.stroke([{ x: neck - 3 - i * 4, y: -3.6 }, { x: neck - 5 - i * 4, y: 3.6 }], { width: 1.9, dark: 1.3, wobble: 0.1 });
+}
+
+/** Held in the middle. The string is behind his hand, and an arrow lies on it. */
+function drawBow(pencil: Pencil, { length, width }: Blade): void {
+  const half = width / 2;
+  const tips = [{ x: -length * 0.42, y: -half }, { x: -length * 0.42, y: half }];
+  for (const shift of [0, 2.4]) {
+    pencil.stroke(curve([{ x: tips[0].x + shift, y: -half }, { x: length * 0.18 + shift, y: -half * 0.62 }, { x: length * 0.42 + shift, y: 0 }, { x: length * 0.18 + shift, y: half * 0.62 }, { x: tips[1].x + shift, y: half }], 6), { width: 2.6, dark: 1.6, wobble: 0.3 });
+  }
+  pencil.stroke([tips[0], { x: -length * 0.62, y: 0 }, tips[1]], { width: 1.4, dark: 1.1, wobble: 0.1, taper: false });
+  pencil.stroke([{ x: -length * 0.62, y: 0 }, { x: length * 0.95, y: 0 }], { width: 2, dark: 1.3, wobble: 0.2 });
+  pencil.stroke([{ x: length * 0.7, y: -4 }, { x: length, y: 0 }, { x: length * 0.7, y: 4 }], { width: 2, dark: 1.5, wobble: 0.1 });
+}
+
+/** Round and black, with a fuse. Its middle is at 0,0. */
+function drawBomb(pencil: Pencil, { width }: Blade): void {
+  const r = width / 2;
+  const round = Array.from({ length: 25 }, (_, i) => ({ x: Math.cos((i / 24) * Math.PI * 2) * r, y: Math.sin((i / 24) * Math.PI * 2) * r }));
+  pencil.fillShape(round);
+  for (let k = r - 1; k > 0; k -= 2.2) pencil.loop(0, 0, k, { width: 2.4, dark: 1.2 });
+  pencil.stroke(round, { width: 2.6, dark: 1.7, wobble: 0.3, taper: false });
+  // A spot of light, the neck, the fuse, and its spark.
+  pencil.fillShape([{ x: -r * 0.5, y: -r * 0.5 }, { x: -r * 0.2, y: -r * 0.62 }, { x: -r * 0.3, y: -r * 0.3 }]);
+  pencil.stroke([{ x: -3.5, y: -r - 2 }, { x: 3.5, y: -r - 2 }], { width: 3.4, dark: 1.7, wobble: 0.1, taper: false });
+  const end = { x: 9, y: -r - 9 };
+  pencil.stroke(curve([{ x: 0, y: -r - 3 }, { x: 2, y: -r - 9 }, end], 4), { width: 1.9, dark: 1.4, wobble: 0.2 });
+  for (let i = 0; i < 5; i++) pencil.stroke([end, { x: end.x + Math.cos(i * 1.26 - 1.2) * 5.5, y: end.y + Math.sin(i * 1.26 - 1.2) * 5.5 }], { width: 1.5, dark: 1.5, wobble: 0 });
+}
+
 /** Size of the picture of an open umbrella, and where his hand is in it. */
 export const OPEN = { width: 130, height: 100, handX: 65, handY: 84 };
 
@@ -130,6 +171,21 @@ function drawAdjective(pencil: Pencil, adjective: string | undefined, from: numb
     const coil = Array.from({ length: 10 }, (_, i) => ({ x: at(0.08 + i * 0.085), y: (i % 2 ? 1 : -1) * (half + 5) }));
     pencil.stroke(coil, { width: 1.9, dark: 1.6, wobble: 0.2, taper: false });
   }
+  if (adjective === 'burning') {
+    for (let i = 0; i < 5; i++) {
+      const x = at(0.18 + i * 0.18);
+      const tall = [11, 16, 12, 18, 13][i];
+      pencil.stroke(curve([{ x: x + 3, y: -half }, { x: x + 1, y: -half - tall * 0.5 }, { x: x - 5, y: -half - tall }, { x: x - 5, y: -half - tall * 0.4 }, { x: x - 3, y: -half }], 4), { width: 2, dark: 1.5, wobble: 0.3 });
+    }
+  }
+  if (adjective === 'hungry') {
+    // Teeth all along it.
+    const bites = Math.max(5, Math.round((to - from) / 6) | 1);
+    pencil.stroke(Array.from({ length: bites }, (_, i) => ({ x: at(i / (bites - 1)), y: half + (i % 2 ? 7 : 1) })), { width: 1.9, dark: 1.6, wobble: 0.1, taper: false });
+    const eye = at(0.75);
+    pencil.loop(eye, -half - 4, 3.2, { width: 1.8, dark: 1.6 });
+    pencil.loop(eye + 1, -half - 4, 0.9, { width: 2, dark: 1.8 });
+  }
   if (adjective === 'sticky') {
     // Glue runs down.
     for (const [t, far] of [[0.3, 9], [0.55, 14], [0.82, 7]]) {
@@ -141,26 +197,52 @@ function drawAdjective(pencil: Pencil, adjective: string | undefined, from: numb
 }
 
 /** Where the drawing ends behind the hand, above it, and in front. */
-export const nounBox = ({ length, width }: Blade) => ({ back: 28, up: Math.max(34, width + 26), front: length + 12 });
+export const nounBox = ({ length, width }: Blade) => ({ back: 30, up: Math.max(34, width + 26), front: length + 26 });
 
 /** A noun held at 0,0 and pointing right. */
 export function drawNoun(pencil: Pencil, ctx: CanvasRenderingContext2D, noun: NounId, blade: Blade, adjective?: string): void {
   const { length, width } = blade;
-  if (noun === 'sword') drawSword(pencil, blade);
-  if (noun === 'hammer') drawHammer(pencil, blade);
-  if (noun === 'umbrella') drawUmbrella(pencil, blade);
+  const draw = { sword: drawSword, hammer: drawHammer, umbrella: drawUmbrella, spear: drawSpear, bow: drawBow, bomb: undefined, boomerang: undefined }[noun];
+  // "double": there are two of it, one behind the other.
+  if (adjective === 'double' && draw) {
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.translate(noun === 'bow' ? 7 : 5, noun === 'bow' ? 0 : -8);
+    draw(pencil, blade);
+    ctx.restore();
+  }
+  draw?.(pencil, blade);
+  if (noun === 'bomb') {
+    ctx.translate(length * 0.55, -width * 0.2);
+    drawFlyingBomb(pencil, blade, adjective);
+    return;
+  }
   if (noun === 'boomerang') {
     ctx.translate(length * 0.42, 0);
     drawFlyingBoomerang(pencil, blade, adjective);
     return;
   }
-  const half = { sword: width / 2, hammer: 2, umbrella: width * 0.6 }[noun];
-  drawAdjective(pencil, adjective, 5, noun === 'hammer' ? length - width : length - 6, half);
+  if (noun === 'bow') {
+    drawAdjective(pencil, adjective, -length * 0.3, length * 0.8, 5);
+    return;
+  }
+  const half = { sword: width / 2, hammer: 2, umbrella: width * 0.6, spear: 2.5 }[noun];
+  drawAdjective(pencil, adjective, 5, noun === 'hammer' ? length - width : noun === 'spear' ? length - 20 : length - 6, half);
+}
+
+/** Around 0,0, its middle. */
+export function drawFlyingBomb(pencil: Pencil, blade: Blade, adjective?: string): void {
+  const r = blade.width / 2;
+  drawBomb(pencil, blade);
+  // The second one is smaller and clings to it.
+  if (adjective === 'double') for (let k = r * 0.55; k > 0; k -= 2) pencil.loop(-r, r * 0.35, k, { width: 2.2, dark: 1.4 });
+  drawAdjective(pencil, adjective, -r * 0.9, r * 0.9, r);
 }
 
 /** Around 0,0, the middle it spins around. */
 export function drawFlyingBoomerang(pencil: Pencil, blade: Blade, adjective?: string): void {
   drawBoomerang(pencil, blade);
+  if (adjective === 'double') drawBoomerang(pencil, { length: blade.length * 0.62, width: blade.width * 0.8 });
   drawAdjective(pencil, adjective, -blade.length * 0.32, blade.length * 0.4, blade.width * 0.7);
 }
 
@@ -177,6 +259,28 @@ export function drawSwoosh(pencil: Pencil, blade: Blade): void {
       points.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
     }
     pencil.stroke(points, { width: 1.8, dark: 0.9 - i * 0.1, wobble: 1.2 });
+  }
+}
+
+/** Straight lines in front of a spear that is stabbed, around 0,0. */
+export function drawStab(pencil: Pencil, { length, width }: Blade): void {
+  for (const [y, from, to] of [[-width * 0.9 - 4, 0.4, 0.86], [width * 0.9 + 4, 0.34, 0.82], [-width * 0.9 - 9, 0.62, 0.8], [width * 0.9 + 9, 0.58, 0.76]]) {
+    pencil.stroke([{ x: length * from, y }, { x: length * to + 10, y }], { width: 2, dark: 1, wobble: 0.4 });
+  }
+}
+
+/** Lines that go around him while he spins. His middle is at 0,0. */
+export function drawWhirl(pencil: Pencil, reach: number, spiky: boolean): void {
+  for (const [y, share, from] of [[-22, 0.72, 0.3], [-4, 1, 2.2], [9, 0.94, 4.4], [24, 0.62, 1.1]]) {
+    const ring = Array.from({ length: 27 }, (_, i) => {
+      const angle = from + (i / 26) * Math.PI * 1.55;
+      return { x: Math.cos(angle) * reach * share, y: y + Math.sin(angle) * 8 * share };
+    });
+    pencil.stroke(ring, { width: 2.3, dark: 1.05, wobble: 0.8 });
+  }
+  if (!spiky) return;
+  for (const side of [-1, 1]) {
+    for (const y of [-13, 0, 13]) pencil.stroke([{ x: side * (reach - 6), y: y - 5 }, { x: side * (reach + 9), y }, { x: side * (reach - 6), y: y + 5 }], { width: 2.2, dark: 1.6, wobble: 0.2, taper: false });
   }
 }
 

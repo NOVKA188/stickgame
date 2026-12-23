@@ -28,6 +28,7 @@ export class Crack {
     const [left, top] = [this.col * TILE, this.row * TILE];
     if (strike.left > left + TILE || strike.right < left || strike.top > top + TILE || strike.bottom < top) return false;
     this.lastSwing = strike.swing;
+    strike.landed?.();
     this.health -= strike.damage;
     this.gone = this.health <= 0;
     dust(this.scene, left + TILE / 2, top + TILE / 2, this.gone ? 10 : 4);

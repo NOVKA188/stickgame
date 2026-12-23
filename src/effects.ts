@@ -196,3 +196,64 @@ export function brokenGuard(scene: Phaser.Scene, x: number, y: number, key: stri
     scene.tweens.add({ targets: image, y: y + 42, alpha: 0, duration: 330, ease: 'Quad.in', onComplete: () => image.destroy() });
   }
 }
+
+/** Something goes off: a big ragged star, then rings and smoke. `reach` is how far it hurts. */
+export function blast(scene: Phaser.Scene, x: number, y: number, reach: number): void {
+  const key = drawnTexture(scene, 'blast', 260, 260, (pencil) => {
+    for (const [size, dark, spikes] of [[122, 1.8, 15], [76, 1.4, 11]] as const) {
+      const points = Array.from({ length: spikes * 2 + 1 }, (_, i) => {
+        const angle = (i / (spikes * 2)) * Math.PI * 2;
+        const far = size * (i % 2 ? 0.62 : i % 4 ? 0.86 : 1);
+        return { x: 130 + Math.cos(angle) * far, y: 130 + Math.sin(angle) * far };
+      });
+      pencil.fillShape(points);
+      pencil.stroke(points, { width: 4.2, dark, wobble: 0.7, taper: false });
+    }
+  });
+  const star = scene.add.image(x, y, key).setScale((reach / 122 / RES) * 0.4).setRotation(Math.random() * 6);
+  scene.tweens.add({ targets: star, scale: (reach / 122 / RES) * 1.05, duration: 90, ease: 'Cubic.out' });
+  scene.tweens.add({ targets: star, alpha: 0, delay: 130, duration: 140, onComplete: () => star.destroy() });
+  const puff = drawnTexture(scene, 'puff', 50, 50, (pencil) => {
+    const points = Array.from({ length: 60 }, (_, i) => ({ x: 25 + Math.cos(i * 0.62) * (4 + i * 0.27), y: 25 + Math.sin(i * 0.62) * (4 + i * 0.27) }));
+    pencil.stroke(points, { width: 2.2, dark: 0.85, wobble: 0.8 });
+  });
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2 + Math.random() * 0.6;
+    const image = scene.add.image(x + Math.cos(angle) * reach * 0.4, y + Math.sin(angle) * reach * 0.4, puff).setScale(0.5 / RES).setAlpha(0);
+    scene.tweens.add({ targets: image, alpha: 0.9, delay: 90, duration: 40 });
+    scene.tweens.add({ targets: image, x: x + Math.cos(angle) * reach * 0.95, y: y + Math.sin(angle) * reach * 0.8 - 26, scale: (0.9 + Math.random() * 0.5) / RES, rotation: 2, delay: 90, duration: 620, ease: 'Cubic.out' });
+    scene.tweens.add({ targets: image, alpha: 0, delay: 330, duration: 400, onComplete: () => image.destroy() });
+  }
+}
+
+/** He is rubbed out: an eraser smear in his shape, and crumbs. */
+export function erase(scene: Phaser.Scene, x: number, y: number): void {
+  const key = drawnTexture(scene, 'smear', 70, 90, (pencil) => {
+    for (let i = 0; i < 9; i++) pencil.stroke([{ x: 12 + (i % 2) * 6, y: 12 + i * 8 }, { x: 56 - (i % 3) * 5, y: 6 + i * 8 }], { width: 9, dark: 0.13, wobble: 2 });
+  });
+  const image = scene.add.image(x, y, key).setScale(1 / RES);
+  scene.tweens.add({ targets: image, alpha: 0, delay: 160, duration: 380, onComplete: () => image.destroy() });
+  dust(scene, x, y, 6);
+}
+
+/** He is drawn again: pencil lines come together where he is. */
+export function redraw(scene: Phaser.Scene, x: number, y: number): void {
+  const key = drawnTexture(scene, 'redraw', 110, 110, (pencil) => {
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2 + 0.13;
+      const at = (far: number): Pt => ({ x: 55 + Math.cos(angle) * far * 0.75, y: 55 + Math.sin(angle) * far });
+      pencil.stroke([at(34), at(i % 2 ? 45 : 52)], { width: 2.3, dark: 1.4, wobble: 0.3 });
+    }
+  });
+  const image = scene.add.image(x, y, key).setScale(1.25 / RES);
+  scene.tweens.add({ targets: image, scale: 0.6 / RES, alpha: 0, duration: 230, ease: 'Quad.in', onComplete: () => image.destroy() });
+}
+
+/** Bubbles that go up in the ink. */
+export function bubbles(scene: Phaser.Scene, x: number, y: number, count: number): void {
+  const key = drawnTexture(scene, 'bubble', 18, 18, (pencil) => pencil.loop(9, 9, 5.5, { width: 1.8, dark: 1.2 }));
+  for (let i = 0; i < count; i++) {
+    const image = scene.add.image(x + (Math.random() - 0.5) * 22, y - Math.random() * 14, key).setScale((0.5 + Math.random() * 0.6) / RES);
+    scene.tweens.add({ targets: image, x: image.x + (Math.random() - 0.5) * 20, y: y - 40 - Math.random() * 40, alpha: 0, duration: 600 + Math.random() * 300, onComplete: () => image.destroy() });
+  }
+}

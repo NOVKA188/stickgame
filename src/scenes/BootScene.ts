@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { cursor } from '../cursor';
 import { mobTexture, MOB_POSES } from '../mobArt';
 import { isBoss, MOBS } from '../mobs';
 import { pageCount, pageTexture } from '../pages';
@@ -11,6 +12,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    cursor.use(this.game.canvas);
     createStickman(this);
     for (let page = 0; page < pageCount(); page++) pageTexture(this, page);
     for (const { id } of MOBS) for (const pose of MOB_POSES) if (!isBoss(id)) mobTexture(this, id, pose);

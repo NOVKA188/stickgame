@@ -1,6 +1,6 @@
 export type MobId = 'scribble' | 'inkBottle' | 'eraser' | 'crane' | 'pen' | 'plane' | 'fortuneTeller' | 'pushpin' | 'compass' | BossId;
-/** They wait at the end of a level (see Boss.ts). Their name is their health, and gets erased. */
-export type BossId = 'stapler' | 'calculator';
+/** They wait at the end of a level (see bosses.ts). Their name is their health, and gets erased. */
+export type BossId = 'stapler' | 'calculator' | 'scissors' | 'metronome';
 
 export interface MobKind {
   id: MobId;
@@ -17,22 +17,26 @@ export interface MobKind {
   drops?: { word: string; chance: number };
 }
 
-/** Every kind of enemy. How each one behaves is in Mob.ts, and how it looks in mobArt.ts. For the bosses that is Boss.ts and bossArt.ts. */
+/** Every kind of enemy. How each one behaves is in Mob.ts, and how it looks in mobArt.ts. For the bosses that is bosses.ts, and the files with Art in their name. */
 export const MOBS: MobKind[] = [
-  { id: 'scribble', name: 'scribble', letter: 'S', health: 2, width: 30, height: 40, wears: ['big', 'light', 'bouncy', 'sticky', 'quickly', 'dangerously', 'forever'] },
-  { id: 'inkBottle', name: 'ink bottle', letter: 'I', health: 2, width: 30, height: 36, wears: ['big', 'bouncy', 'sticky', 'quickly', 'dangerously', 'forever'] },
-  { id: 'eraser', name: 'eraser', letter: 'E', health: 6, width: 52, height: 44, wears: ['big', 'bouncy', 'sticky', 'quickly', 'dangerously', 'forever'], drops: { word: 'hammer', chance: 0.45 } },
-  { id: 'crane', name: 'paper crane', letter: 'C', health: 2, width: 40, height: 36, wears: ['light', 'quickly', 'sticky', 'dangerously'], drops: { word: 'umbrella', chance: 0.35 } },
-  { id: 'pen', name: 'click pen', letter: 'N', health: 3, width: 22, height: 58, wears: ['big', 'quickly', 'dangerously', 'forever'], drops: { word: 'upwards', chance: 0.45 } },
+  { id: 'scribble', name: 'scribble', letter: 'S', health: 2, width: 30, height: 40, wears: ['big', 'light', 'bouncy', 'sticky', 'double', 'hungry', 'quickly', 'dangerously', 'forever', 'safely'] },
+  { id: 'inkBottle', name: 'ink bottle', letter: 'I', health: 2, width: 30, height: 36, wears: ['big', 'bouncy', 'sticky', 'double', 'quickly', 'dangerously', 'forever', 'safely'], drops: { word: 'bomb', chance: 0.3 } },
+  { id: 'eraser', name: 'eraser', letter: 'E', health: 6, width: 52, height: 44, wears: ['big', 'bouncy', 'sticky', 'double', 'hungry', 'quickly', 'dangerously', 'forever', 'safely'], drops: { word: 'hammer', chance: 0.45 } },
+  { id: 'crane', name: 'paper crane', letter: 'C', health: 2, width: 40, height: 36, wears: ['light', 'quickly', 'sticky', 'hungry', 'dangerously', 'safely'], drops: { word: 'umbrella', chance: 0.35 } },
+  { id: 'pen', name: 'click pen', letter: 'N', health: 3, width: 22, height: 58, wears: ['big', 'double', 'quickly', 'dangerously', 'forever', 'safely'], drops: { word: 'upwards', chance: 0.45 } },
   { id: 'plane', name: 'paper plane', letter: 'A', health: 1, width: 32, height: 32, wears: ['quickly', 'sticky', 'dangerously'], drops: { word: 'boomerang', chance: 0.35 } },
-  { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46, wears: ['big', 'light', 'sticky', 'quickly', 'dangerously', 'forever'] },
-  { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22, wears: ['quickly', 'sticky', 'dangerously'] },
-  { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66, wears: ['light', 'quickly', 'sticky', 'dangerously', 'forever'] },
+  { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46, wears: ['big', 'light', 'sticky', 'double', 'hungry', 'quickly', 'dangerously', 'forever', 'safely'], drops: { word: 'vanish', chance: 0.4 } },
+  { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22, wears: ['quickly', 'sticky', 'dangerously', 'safely'], drops: { word: 'spear', chance: 0.35 } },
+  { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66, wears: ['light', 'quickly', 'sticky', 'hungry', 'dangerously', 'forever', 'safely'], drops: { word: 'spin', chance: 0.45 } },
   { id: 'stapler', name: 'stapler', letter: 'K', health: 98, width: 130, height: 60 },
   { id: 'calculator', name: 'calculator', letter: 'U', health: 170, width: 80, height: 122 },
+  { id: 'scissors', name: 'scissors', letter: 'X', health: 135, width: 54, height: 116 },
+  { id: 'metronome', name: 'metronome', letter: 'M', health: 155, width: 76, height: 120 },
 ];
 
-export const isBoss = (id: MobId): id is BossId => id === 'stapler' || id === 'calculator';
+const BOSSES: readonly MobId[] = ['stapler', 'calculator', 'scissors', 'metronome'] satisfies BossId[];
+
+export const isBoss = (id: MobId): id is BossId => BOSSES.includes(id);
 
 const SAVE_KEY = 'stickgame.mobs';
 

@@ -23,16 +23,29 @@ export const WORDS: Word[] = [
   { id: 'hammer', text: 'hammer', type: 'noun', about: 'Slow but strong. Strike down in the air to slam the ground.' },
   { id: 'boomerang', text: 'boomerang', type: 'noun', about: 'Hits on its way out and back. It also fetches words.' },
   { id: 'umbrella', text: 'umbrella', type: 'noun', about: 'Hold Space in the air to float. It keeps off what falls on you.' },
+  { id: 'spear', text: 'spear', type: 'noun', about: 'Stabs far ahead, but only straight.' },
+  { id: 'bow', text: 'bow', type: 'noun', about: 'Shoots arrows. Aim with W and S.' },
+  { id: 'bomb', text: 'bomb', type: 'noun', about: 'Blows up everything near it, and throws you up.' },
   { id: 'big', text: 'BIG', type: 'adjective', about: 'Your noun reaches further and hits harder.' },
   { id: 'light', text: 'light', type: 'adjective', about: 'Your noun is much quicker.' },
   { id: 'bouncy', text: 'bouncy', type: 'adjective', about: 'Strike down to bounce very high, even off the ground.' },
   { id: 'sticky', text: 'sticky', type: 'adjective', about: 'Enemies you hit are stuck for a moment.' },
+  { id: 'double', text: 'double', type: 'adjective', about: 'Everything you hit is hit again.' },
+  { id: 'burning', text: 'burning', type: 'adjective', about: 'Sets enemies on fire. They pass it on.' },
+  { id: 'hungry', text: 'hungry', type: 'adjective', about: 'Hurting enemies gives your letters back.' },
   { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Shift to slide. Breaks after 10 uses.', uses: 10 },
+  { id: 'spin', text: 'spin', type: 'verb', about: 'Shift to whirl your noun around. Breaks after 8 uses.', uses: 8 },
+  { id: 'vanish', text: 'vanish', type: 'verb', about: 'Shift to be erased, and drawn again further on. Breaks after 8 uses.', uses: 8 },
   { id: 'quickly', text: 'quickly', type: 'adverb', about: 'Your verb goes much faster.' },
-  { id: 'upwards', text: 'upwards', type: 'adverb', about: 'Slide up walls, and shoot up instead of diving down.' },
-  { id: 'forever', text: 'forever', type: 'adverb', about: 'Only a wall, a jump or Shift ends the slide.' },
-  { id: 'dangerously', text: 'dangerously', type: 'adverb', about: 'Your slide hurts everyone in its way.' },
+  { id: 'upwards', text: 'upwards', type: 'adverb', about: 'Your verb takes you up. A slide even climbs walls.' },
+  { id: 'forever', text: 'forever', type: 'adverb', about: 'Your verb goes on until you press Shift again.' },
+  { id: 'dangerously', text: 'dangerously', type: 'adverb', about: 'Your verb hurts everyone in its way.' },
+  { id: 'safely', text: 'safely', type: 'adverb', about: 'Nothing can hurt you during your verb.' },
+  { id: 'twice', text: 'twice', type: 'adverb', about: 'Do your verb again right away, for free.' },
 ];
+
+/** Not a word he can find: it is what an enemy with "double" splits into. */
+export const SMALL: Word = { id: 'small', text: '', type: 'adjective', about: '' };
 
 export const WORD_TYPES: { type: WordType; plural: string; about: string }[] = [
   { type: 'noun', plural: 'nouns', about: 'a thing you can hold' },
@@ -110,6 +123,11 @@ class WordBook extends Phaser.Events.EventEmitter {
   empty(place: string): void {
     this.emptied.add(place);
     this.save();
+  }
+
+  /** Whether he could use it: he does not have it, or his is broken. */
+  needs(word: Word): boolean {
+    return !this.isFound(word) || this.isBroken(word);
   }
 
   usesLeft(word: Word): number {

@@ -12,13 +12,13 @@ Before you suggest anything, read these files, because the game changes often:
 - `src/Player.ts`, `src/config.ts`: what the player can do, with all speeds and times
 - `src/words.ts`: the words he can equip
 - `WORN` in `src/config.ts`: what a word does to the enemy that wears it
-- `src/Boss.ts`, `src/Fight.ts`: the bosses at the end of each level, and their room
-- `src/levels.ts`: the levels and how much space there is
+- `src/bosses.ts`, `src/Boss.ts`, `src/Fight.ts`: the bosses at the end of each level, and their room
+- `src/levels.ts`: the levels, how much space there is, and the kinds of ground (white-out, pencil tips, ink, rubber, glue, wind, sticky notes)
 
 What makes a mob good here:
 
 1. **It belongs in a notebook or a pencil case.** Something a student would have, or would doodle in class.
-2. **It asks one new question.** Each mob makes the player use a different move: a strike up or down, a parry, a wall jump, a slide, a bounce. The parry has one button and covers every side, so never ask for a direction of parry. It lasts 8 steps of 1/60 second, and a missed one cannot be repeated for almost a second, so leave time to see the hit coming. Two mobs that are beaten the same way are one mob.
+2. **It asks one new question.** Each mob makes the player use a different move: a strike up or down, a parry, a wall jump, a slide, a bounce, a swim, a ride on the wind. The parry has one button and covers every side, so never ask for a direction of parry. It lasts 8 steps of 1/60 second, and a missed one cannot be repeated for almost a second, so leave time to see the hit coming. Two mobs that are beaten the same way are one mob.
 3. **It warns before it hurts.** Every attack has a clear pose before it, long enough to react to.
 4. **It can be parried, and the parry does something worth seeing.**
 5. **It rewards skill.** A beginner can get past it slowly, a good player can use it to go faster or higher.

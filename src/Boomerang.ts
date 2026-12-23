@@ -3,7 +3,7 @@ import { BOOMERANG, RES, TILE } from './config';
 import { spark } from './effects';
 import { cellAt } from './level';
 import type { Pt } from './pencil';
-import { newSwing, type Aim, type Strike } from './strike';
+import { newSwing, type Aim, type Effects, type Strike } from './strike';
 
 /** How the thrown boomerang differs, from the adjective. */
 export interface Throw {
@@ -14,7 +14,7 @@ export interface Throw {
   /** 1 = normal. */
   haste: number;
   bouncy: boolean;
-  sticky: boolean;
+  effects: Effects;
   push: number;
 }
 
@@ -55,7 +55,7 @@ export class Boomerang {
   }
 
   get strike(): Strike {
-    const { damage, half, push, sticky } = this.kind;
+    const { damage, half, push, effects } = this.kind;
     const aim = this.back ? 'side' : this.aim;
     return {
       swing: this.swing,
@@ -63,7 +63,7 @@ export class Boomerang {
       aim,
       fromX: this.x - Math.sign(this.vx) * 30,
       push,
-      sticky,
+      effects,
       carries: false,
       left: this.x - half,
       right: this.x + half,

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
+import { cursor } from '../cursor';
 import { MOB_ORIGIN, mobTexture } from '../mobArt';
 import { mobBook, MOBS } from '../mobs';
 import { drawPaper } from '../paper';
@@ -18,9 +19,9 @@ const ENTRY_SIZE = 44;
 const entryY = (index: number) => 203 + index * 60;
 const FLIP_MS = 380;
 
-/** The Mobs page has a frame for each kind, six in a row. */
-const FRAME = { width: 102, height: 104 };
-const frameOf = (index: number) => ({ x: LEFT + (index % 6) * 113, y: 98 + Math.floor(index / 6) * 150 });
+/** The Mobs page has a frame for each kind, seven in a row. */
+const FRAME = { width: 90, height: 102 };
+const frameOf = (index: number) => ({ x: LEFT - 6 + (index % 7) * 98, y: 98 + Math.floor(index / 7) * 150 });
 
 /** The main menu: the first pages of the notebook. Every button turns a page. */
 export class MenuScene extends Phaser.Scene {
@@ -37,6 +38,7 @@ export class MenuScene extends Phaser.Scene {
   create({ overGame = false }: { overGame?: boolean }): void {
     useViewCoordinates(this);
     this.flipping = false;
+    cursor.free();
     this.open('contents');
     if (overGame) {
       this.flip(this.page, 'in', () => {
@@ -73,6 +75,7 @@ export class MenuScene extends Phaser.Scene {
   private play(): void {
     if (this.flipping) return;
     this.choices.enabled = false;
+    cursor.lock();
     this.scene.launch('game', {});
     this.flip(this.page, 'out', () => this.scene.stop());
   }
@@ -132,21 +135,21 @@ export class MenuScene extends Phaser.Scene {
     let about: Phaser.GameObjects.Image | undefined;
     const tell = (text: string) => {
       about?.destroy();
-      about = handwriting(this, MIDDLE, 354, text, 27, { align: 'center' });
+      about = handwriting(this, MIDDLE, 377, text, Math.min(27, Math.floor((27 * 660) / textWidth(text, 27))), { align: 'center' });
       this.page.add(about);
     };
     PHRASE_ORDER.forEach((type, column) => {
       const middle = LEFT + 84 + column * 168;
       WORDS.filter((word) => word.type === type).forEach((word, i) => {
-        const y = 174 + i * 40;
+        const y = 156 + i * 30;
         if (!words.isKnown(word)) {
-          this.page.add(handwriting(this, middle, y, '?', 32, { align: 'center', dark: 0.75 }));
+          this.page.add(handwriting(this, middle, y, '?', 27, { align: 'center', dark: 0.75 }));
           return;
         }
         // A broken word is crossed out until it is found again.
-        this.page.add(wordImage(this, middle, y, word, 32, 'center'));
-        const width = textWidth(word.text, 32) + 26;
-        this.choices.add({ x: middle - width / 2, y: y - 28, width, height: 38, point: () => tell(word.about) });
+        this.page.add(wordImage(this, middle, y, word, 29, 'center'));
+        const width = textWidth(word.text, 29) + 24;
+        this.choices.add({ x: middle - width / 2, y: y - 23, width, height: 31, point: () => tell(word.about) });
       });
     });
 
@@ -182,8 +185,8 @@ export class MenuScene extends Phaser.Scene {
       const middle = x + FRAME.width / 2;
       if (mobBook.isBeaten(id)) {
         const picture = this.add.image(middle, y + FRAME.height - 9, mobTexture(this, id, 'walk0'));
-        this.page.add(picture.setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES));
-        this.page.add(handwriting(this, middle, y + FRAME.height + 26, name, 23, { align: 'center' }));
+        this.page.add(picture.setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(0.94 / RES));
+        this.page.add(handwriting(this, middle, y + FRAME.height + 25, name, 21, { align: 'center' }));
       } else {
         this.page.add(handwriting(this, middle, y + 78, '?', 70, { align: 'center', dark: 0.75 }));
       }
@@ -219,7 +222,7 @@ function drawTitle(pencil: Pencil): void {
 function drawHowTo(pencil: Pencil): void {
   const keys: [string[], string][] = [
     [['A', 'D'], 'run (or arrow keys)'],
-    [['Space'], 'jump, also off walls'],
+    [['Space'], 'jump, also off walls, swim'],
     [['left mouse'], 'use your noun'],
     [['right mouse'], 'parry'],
     [['W', 'S'], 'hold to strike up or down'],
@@ -230,7 +233,7 @@ function drawHowTo(pencil: Pencil): void {
     [['Esc', 'M'], 'this menu, sound on or off'],
   ];
   keys.forEach(([caps, text], i) => {
-    const y = 114 + i * 30;
+    const y = 113 + i * 29.2;
     let x = LEFT;
     for (const cap of caps) {
       if (cap.endsWith('mouse')) {
@@ -247,7 +250,7 @@ function drawHowTo(pencil: Pencil): void {
 
   const x = 456;
   WORD_TYPES.forEach(({ type, about }, i) => {
-    const y = 114 + i * 30;
+    const y = 113 + i * 29.2;
     pencil.write(type, x, y, 26);
     pencil.sketchLine({ x, y: y + 4 }, { x: x + textWidth(type, 26), y: y + 4 }, { width: 1.6, dark: 0.7 });
     pencil.write(about, x + 94, y, 26);
@@ -262,7 +265,7 @@ function drawHowTo(pencil: Pencil): void {
 
   const tips = [
     `You can carry ${MAX_WORDS} words.`,
-    'Enemies can wear words and drop them.',
+    'Enemies and boxes have words for you.',
     'A missed parry needs a moment.',
     'Parry in the air to fly up.',
     'Strike down in the air to bounce.',

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
+import { cursor, drawCursor } from '../cursor';
 import { tallyWidth, textWidth } from '../pencil';
 import { sound } from '../sound';
 import { Choices, drawnTexture, handwriting, tallyImage, useViewCoordinates, wordImage, type Choice } from '../ui';
@@ -37,9 +38,20 @@ export class EquipScene extends Phaser.Scene {
       onUpdate: (tween) => this.sheet?.setY(tween.getValue() ?? TOP),
     });
 
+    drawCursor(this);
     const keyboard = this.input.keyboard!;
-    keyboard.on('keydown-B', this.close, this);
-    keyboard.on('keydown-ESC', this.close, this);
+    keyboard.on('keydown-B', () => {
+      cursor.lock();
+      this.close();
+    });
+    // Esc lets the mouse out. The next click in the game takes it again.
+    const onEscape = () => {
+      cursor.free();
+      this.close();
+    };
+    keyboard.on('keydown-ESC', onEscape);
+    cursor.on('escape', onEscape);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => cursor.off('escape', onEscape));
   }
 
   private close(): void {
@@ -72,21 +84,24 @@ export class EquipScene extends Phaser.Scene {
       const left = LEFT + column * COLUMN;
       const middle = left + COLUMN / 2;
       const equipped = words.inSlot(type);
-      words.foundOf(type).forEach((word, i) => {
-        const baseline = LIST_Y + 68 + i * 38;
+      const found = words.foundOf(type);
+      // The more there are, the closer together they are written.
+      const [first, gap, size] = [[68, 38, 30], [50, 34, 28], [44, 28, 25]][Phaser.Math.Clamp(found.length - 4, 0, 2)];
+      found.forEach((word, i) => {
+        const baseline = LIST_Y + first + i * gap;
         const broken = words.isBroken(word);
         // In the middle of the column, but it leaves room for the cross.
-        const width = textWidth(word.text, 30);
+        const width = textWidth(word.text, size);
         const tally = word.uses && !broken ? 10 + tallyWidth(words.usesLeft(word), 14) : 0;
         const start = tally ? left + COLUMN - 42 - width - tally : Math.min(middle - width / 2, left + COLUMN - 42 - width);
-        sheet.add(wordImage(this, start, baseline, word, 30).setAlpha(word === equipped || broken ? 0.3 : 1));
+        sheet.add(wordImage(this, start, baseline, word, size).setAlpha(word === equipped || broken ? 0.3 : 1));
         // The little cross throws it away.
         const cross = left + COLUMN - 24;
         sheet.add(this.add.image(cross, baseline - 9, crossTexture(this)).setScale(1 / RES));
-        crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: 24, pick: () => this.throwAway(word) });
+        crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: Math.min(24, gap - 5), pick: () => this.throwAway(word) });
         if (broken) return;
         if (tally) sheet.add(tallyImage(this, start + width + 10, baseline, words.usesLeft(word), 14));
-        const index = addChoice(word, start - 14, baseline - 27, width + tally + 24, 38);
+        const index = addChoice(word, start - 14, baseline - gap * 0.7, width + tally + 24, gap);
         if (word === focus) focusIndex = index;
       });
       if (equipped) {

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { RES, TILE, VIEW_H, VIEW_W } from '../config';
 import { level } from '../level';
-import { LEVELS } from '../levels';
+import { LEVELS, type PaperKind } from '../levels';
 import { forgetOtherPages, pageCount, pageTexture } from '../pages';
 import { drawPaper } from '../paper';
 import { textWidth } from '../pencil';
@@ -36,7 +36,7 @@ export class TurnScene extends Phaser.Scene {
     this.theEnd = !level.has(way);
     this.erasing = this.theEnd;
     const index = this.theEnd ? 0 : level.index + way;
-    this.sheet = this.add.image(0, 0, this.emptySheet(!this.theEnd && LEVELS[index].paper === 'squared'));
+    this.sheet = this.add.image(0, 0, this.emptySheet(this.theEnd ? 'ruled' : LEVELS[index].paper));
     sound.play('page');
     this.flip('in', () => {
       // Its pictures can only be thrown away once it has really stopped using them.
@@ -109,9 +109,9 @@ export class TurnScene extends Phaser.Scene {
     });
   }
 
-  private emptySheet(squared: boolean): string {
-    return drawnTexture(this, `sheet:${squared}`, VIEW_W, VIEW_H, (_pencil, ctx, rnd) =>
-      drawPaper(ctx, rnd, { width: VIEW_W, height: VIEW_H, lineGap: TILE, firstLine: TILE, marginX: 3 * TILE, squared }),
+  private emptySheet(kind: PaperKind): string {
+    return drawnTexture(this, `sheet:${kind}`, VIEW_W, VIEW_H, (_pencil, ctx, rnd) =>
+      drawPaper(ctx, rnd, { width: VIEW_W, height: VIEW_H, lineGap: TILE, firstLine: TILE, marginX: 3 * TILE, kind }),
     );
   }
 }

@@ -11,14 +11,39 @@ export interface Strike {
   fromX: number;
   /** How hard it pushes them. 1 = a plain sword. */
   push: number;
-  /** Glues them in place. */
-  sticky: boolean;
+  /** What the adjective of the noun does to them. */
+  effects: Effects;
   /** Aimed down, he bounces off what it hits. */
   carries: boolean;
   left: number;
   right: number;
   top: number;
   bottom: number;
+  /** Stops what is shot at him. */
+  swats?: boolean;
+  /** Runs when it hits an enemy or a block. */
+  landed?(): void;
+}
+
+export interface Effects {
+  /** Glues them in place. */
+  sticky?: boolean;
+  /** Hits them a second time. */
+  double?: boolean;
+  /** Sets them on fire. */
+  burning?: boolean;
+  /** Feeds him. */
+  hungry?: boolean;
+}
+
+/** Something that has left his hand and still hits. */
+export interface Flying {
+  readonly gone: boolean;
+  readonly strike?: Strike;
+  step(dt: number): void;
+  /** `blend` is how far the drawing is between the last two steps. */
+  update(blend: number): void;
+  remove(): void;
 }
 
 let count = 0;

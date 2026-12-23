@@ -1,8 +1,10 @@
 import type Phaser from 'phaser';
 import { drawCalculator, drawStapler } from './bossArt';
 import { face, oval, warning, type Mood } from './face';
+import { drawMetronome } from './metronomeArt';
 import type { MobId } from './mobs';
 import { curve, seeded, type Pencil, type Pt } from './pencil';
+import { drawScissors } from './scissorsArt';
 import { drawnTexture } from './ui';
 
 /** `ready` is the warning before an attack. Only some have their own `rest` drawing. */
@@ -360,6 +362,8 @@ const DRAWINGS: Record<MobId, (pencil: Pencil, pose: MobPose, ctx: CanvasRenderi
   // Only the Mobs page shows them like this. In the game they are much bigger, and their parts move.
   stapler: (pencil, _pose, ctx) => drawStapler(pencil, ctx),
   calculator: (pencil, _pose, ctx) => drawCalculator(pencil, ctx),
+  scissors: (pencil, _pose, ctx) => drawScissors(pencil, ctx),
+  metronome: (pencil, _pose, ctx) => drawMetronome(pencil, ctx),
 };
 
 const stepOf = (pose: MobPose) => (pose.startsWith('walk') ? Number(pose.slice(4)) : 0);
@@ -384,5 +388,35 @@ export function spikesAround(scene: Phaser.Scene, width: number, height: number)
       return { x: rx + 17 + Math.cos(angle) * (rx + far), y: ry + 17 + Math.sin(angle) * (ry + far) };
     });
     pencil.stroke(points, { width: 2.2, dark: 1.4, wobble: 0.4, taper: false });
+  });
+}
+
+/** A thin bubble around a body of this size, for the word "safely". */
+export function bubbleAround(scene: Phaser.Scene, width: number, height: number): string {
+  const [rx, ry] = [width / 2 + 13, height / 2 + 13];
+  return drawnTexture(scene, `bubble:${width}x${height}`, rx * 2 + 12, ry * 2 + 12, (pencil) => {
+    const at = (angle: number, far: number): Pt => ({ x: rx + 6 + Math.cos(angle) * rx * far, y: ry + 6 + Math.sin(angle) * ry * far });
+    pencil.stroke(Array.from({ length: 41 }, (_, i) => at((i / 40) * Math.PI * 2, 1)), { width: 2, dark: 1.1, wobble: 0.5, taper: false });
+    pencil.stroke(Array.from({ length: 8 }, (_, i) => at(-2.7 + i * 0.12, 0.84)), { width: 2.4, dark: 0.9, wobble: 0.2 });
+    pencil.stroke([at(-1.72, 0.84), at(-1.6, 0.84)], { width: 2.4, dark: 0.9, wobble: 0 });
+  });
+}
+
+/** Fire on something of this width. The ground is the bottom of the picture. */
+export function flamesOn(scene: Phaser.Scene, width: number, frame: number): string {
+  const wide = width + 16;
+  return drawnTexture(scene, `flames:${width}:${frame}`, wide, 52, (pencil, ctx) => {
+    const count = Math.max(3, Math.round(wide / 15));
+    for (let i = 0; i < count; i++) {
+      const x = 8 + ((i + 0.5) / count) * (wide - 16);
+      const tall = 20 + ((i * 7 + frame * 11) % 5) * 5;
+      const lean = ((i + frame) % 3) * 3 - 3;
+      const flame = curve([{ x: x - 7, y: 51 }, { x: x - 7, y: 51 - tall * 0.4 }, { x: x + lean, y: 51 - tall }, { x: x + 6, y: 51 - tall * 0.42 }, { x: x + 6, y: 51 }], 5);
+      ctx.globalAlpha = 0.75;
+      pencil.fillShape(flame);
+      ctx.globalAlpha = 1;
+      pencil.stroke(flame, { width: 2.3, dark: 1.5, wobble: 0.4, taper: false });
+      pencil.stroke([{ x: x - 1, y: 50 }, { x: x + lean * 0.4, y: 51 - tall * 0.45 }], { width: 1.8, dark: 1, wobble: 0.4 });
+    }
   });
 }

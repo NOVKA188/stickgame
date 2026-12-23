@@ -2,18 +2,18 @@ import Phaser from 'phaser';
 import { Actor } from './Actor';
 import { ADJECTIVES, MOVE, PARRY, RES, TILE, WORN } from './config';
 import { breakApart, crossOut, dust, impact, pencilMark, scraps, shake, spark } from './effects';
-import { cellAt } from './level';
+import { cellAt, holds } from './level';
 import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, warningMarks, type MobPose } from './mobArt';
 import { mobBook, type BossId, type MobId, type MobKind } from './mobs';
 import { drawGlue } from './nounArt';
-import { spikesAround } from './mobArt';
+import { bubbleAround, flamesOn, spikesAround } from './mobArt';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
 import { inkBlot, type ShotPlan } from './Shot';
 import { sound } from './sound';
 import type { Strike } from './strike';
 import { drawnTexture, handwriting } from './ui';
-import type { Word } from './words';
+import { SMALL, type Word } from './words';
 
 /** What enemies need from the scene they are in. */
 export interface Arena extends Phaser.Scene {
@@ -58,12 +58,21 @@ export abstract class Mob extends Actor {
   protected hurtTime = 0;
   /** The last swings that hit it. */
   private hitBy: number[] = [];
+  /** The second hit of a double noun, on its way. */
+  private echo?: { strike: Strike; away: number; left: number };
+  /** How often fire still hurts it, when it does so next, and how long it cannot catch fire from others. */
+  private burns = 0;
+  private burnRest = 0;
+  private fireproof = 0;
+  private flames?: Phaser.GameObjects.Image;
+  /** With "safely": a bubble that keeps off the first hit. */
+  private bubble?: Phaser.GameObjects.Image;
   /** Seconds that glue still holds it. */
   private glued = 0;
   private glue: Phaser.GameObjects.Image;
   protected dangerArea = new Phaser.Geom.Rectangle();
   private walked = 0;
-  /** 1.4 with the word "BIG". */
+  /** 1.4 with the word "BIG", and less for the two that one with "double" splits into. */
   readonly size: number;
   /** The word it wears, written above its head. */
   private tag?: Phaser.GameObjects.Image;
@@ -87,11 +96,11 @@ export abstract class Mob extends Actor {
     feetY: number,
     readonly worn?: Word,
   ) {
-    const size = worn?.id === 'big' ? WORN.bigSize : 1;
+    const size = worn?.id === 'big' ? WORN.bigSize : worn === SMALL ? WORN.smallSize : 1;
     super(arena, x, feetY, kind.width * size, kind.height * size);
     this.size = size;
     this.floorY = feetY;
-    this.health = kind.health * (size > 1 ? WORN.bigHealth : 1);
+    this.health = size > 1 ? kind.health * WORN.bigHealth : size < 1 ? Math.ceil(kind.health / 2) : kind.health;
     this.picture = arena.add.image(0, 0, mobTexture(arena, kind.id, 'walk0')).setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES);
     this.stars = arena.add.image(0, -kind.height - 18, dizzyStars(arena, 0)).setScale(1 / RES).setVisible(false);
     const glueWidth = kind.width + 40;
@@ -102,13 +111,25 @@ export abstract class Mob extends Actor {
     this.glue = arena.add.image(0, 0, glue).setOrigin(0.5, 28 / 34).setScale(1 / RES).setVisible(false);
     this.view.add([this.picture, this.stars, this.glue]);
     if (this.wears('dangerously')) this.view.addAt(arena.add.image(0, -kind.height / 2, spikesAround(arena, kind.width, kind.height)).setScale(1 / RES), 0);
-    if (worn) this.tag = handwriting(arena, 0, 0, worn.text, 24).setOrigin(0.5, 0.63);
+    if (this.wears('safely')) {
+      this.bubble = arena.add.image(0, -kind.height / 2, bubbleAround(arena, kind.width, kind.height)).setScale(1 / RES);
+      this.view.add(this.bubble);
+    }
+    if (worn?.text) this.tag = handwriting(arena, 0, 0, worn.text, 24).setOrigin(0.5, 0.63);
     this.facing = -1;
     this.placeAt(x, feetY);
   }
 
   /** What it does in this step while it is not dizzy. */
   protected abstract think(dt: number): void;
+
+  /** It has just come out of a bigger one, and nothing hits it for a moment. */
+  jumpOut(side: number): void {
+    this.facing = side;
+    this.slipping = 0.35;
+    this.hitBy = this.arena.player.strikes.map(({ swing }) => swing);
+    this.body.setVelocity(side * 190, -260);
+  }
 
   /** Whether it wears this word. */
   wears(id: string): boolean {
@@ -128,6 +149,9 @@ export abstract class Mob extends Actor {
     this.dodgeRest -= dt;
     this.slipping -= dt;
     if (this.body.blocked.down) this.floorY = this.y;
+    this.burnOn(dt);
+    this.strikeAgain(dt);
+    if (this.gone || (this.state as State) === 'down') return;
     // Glue stops everything it does, and its clock too.
     if (this.glued > 0) {
       this.body.setVelocityX(0);
@@ -163,17 +187,70 @@ export abstract class Mob extends Actor {
     for (const strike of player.strikes) {
       if (this.gone || this.hitBy.includes(strike.swing) || !this.touches(strike.left, strike.top, strike.right, strike.bottom)) continue;
       this.hitBy = [strike.swing, ...this.hitBy].slice(0, 5);
+      strike.landed?.();
       const away = this.x < strike.fromX ? -1 : 1;
       if (this.dodges(strike, away)) continue;
-      const before = this.health;
-      this.struck(strike, away);
-      this.feel(strike, away, this.health < before || this.gone);
-      if (strike.sticky && this.state !== 'thrown') this.stick(ADJECTIVES.stickyTime);
+      this.suffer(strike, away);
+      if (strike.effects.double && !this.gone) this.echo = { strike, away, left: ADJECTIVES.doubleAfter };
       if (strike.aim === 'down' && strike.carries) {
         player.bounce();
         this.trodden();
       }
     }
+  }
+
+  private suffer(strike: Strike, away: number): void {
+    const { sticky, burning, hungry } = strike.effects;
+    const before = this.health;
+    this.struck(strike, away);
+    const hurt = this.health < before || this.gone;
+    this.feel(strike, away, hurt);
+    if (sticky && this.state !== 'thrown') this.stick(ADJECTIVES.stickyTime);
+    if (hurt && burning && !this.gone) this.burn();
+    if (hurt && hungry) this.arena.player.feed(Math.min(strike.damage, Math.max(1, before)));
+  }
+
+  /** A double noun hits it again, wherever it is by now. */
+  private strikeAgain(dt: number): void {
+    const { echo } = this;
+    if (!echo || (echo.left -= dt) > 0) return;
+    this.echo = undefined;
+    if (this.state !== 'thrown') this.suffer(echo.strike, echo.away);
+  }
+
+  /** It catches fire. */
+  protected burn(): void {
+    if (this.burns <= 0) this.burnRest = ADJECTIVES.burnTime;
+    this.burns = ADJECTIVES.burns;
+  }
+
+  private burnOn(dt: number): void {
+    this.fireproof -= dt;
+    this.flames?.setVisible(this.burns > 0);
+    if (this.burns <= 0) return;
+    if (!this.flames) {
+      this.flames = this.arena.add.image(0, 0, flamesOn(this.arena, this.kind.width, 0)).setOrigin(0.5, 1).setScale(1 / RES);
+      this.view.add(this.flames);
+    }
+    for (const other of this.arena.mobs) {
+      if (other === this || other.gone || other.burns > 0 || other.fireproof > 0) continue;
+      const { x, y, right, bottom } = this.body;
+      if (!other.touches(x - 8, y - 8, right + 8, bottom + 8)) continue;
+      other.fireproof = ADJECTIVES.fireproof;
+      other.burn();
+    }
+    this.burnRest -= dt;
+    if (this.burnRest > 0) return;
+    this.burnRest = ADJECTIVES.burnTime;
+    this.burns--;
+    if (this.state === 'thrown') return;
+    // It only hurts. It does not stop what the enemy is doing.
+    sound.play('burn');
+    dust(this.scene, this.x, this.y - this.bodyH * 0.7, 3);
+    this.health -= 1;
+    if (this.health > 0) return;
+    if (this.wears('forever') && !this.roseAgain) return this.playDead();
+    this.die(0);
   }
 
   /** What a hit looks, sounds and feels like. The harder it is, the longer time stands still. */
@@ -251,6 +328,11 @@ export abstract class Mob extends Actor {
   strikeHim(player: Player, from: Pt): ReturnType<Player['takeHit']> {
     const result = player.takeHit(from, this.wears('dangerously') ? WORN.letters : 1);
     if (result === 'hurt' && this.wears('sticky')) player.stick(WORN.stickyTime);
+    if (result === 'hurt' && this.wears('hungry')) {
+      this.health += WORN.feeds;
+      sound.play('eat');
+      spark(this.scene, this.x, this.y - this.bodyH, 0.8);
+    }
     return result;
   }
 
@@ -291,6 +373,13 @@ export abstract class Mob extends Actor {
   /** `push` is how fast, and which way, the hit throws it. */
   takeDamage(amount: number, push: Pt): void {
     if (this.gone || this.state === 'down') return;
+    if (this.bubble) {
+      this.bubble.destroy();
+      this.bubble = undefined;
+      sound.play('pop');
+      spark(this.scene, this.x, this.y - this.bodyH / 2, 1.2);
+      return;
+    }
     this.health -= this.state === 'dizzy' ? amount * this.dizzyDamage : amount;
     const middle = this.y - this.bodyH / 2;
     if (this.health <= 0) {
@@ -337,6 +426,8 @@ export abstract class Mob extends Actor {
   /** "forever": it falls down, but not for good. */
   private playDead(): void {
     this.roseAgain = true;
+    this.burns = 0;
+    this.echo = undefined;
     this.health = Math.max(1, Math.ceil(this.kind.health / 2));
     this.become('down', WORN.downTime);
     this.hurtTime = 0;
@@ -392,7 +483,7 @@ export abstract class Mob extends Actor {
   protected groundAt(x: number): boolean {
     // One that hops looks at the ground it came from.
     const y = this.wears('bouncy') ? this.floorY : this.y;
-    return cellAt(Math.floor(x / TILE), Math.floor((y + 4) / TILE)) !== '.';
+    return holds(Math.floor(x / TILE), Math.floor((y + 4) / TILE));
   }
 
   /** Walks up and down around the place where it started. */
@@ -422,6 +513,7 @@ export abstract class Mob extends Actor {
     this.tag?.setPosition(this.tagPlace.x, this.tagPlace.y);
     this.draw(delta);
     this.glue.setVisible(this.glued > 0);
+    if (this.burns > 0) this.flames?.setTexture(flamesOn(this.scene, this.kind.width, Math.floor(this.scene.time.now / 90) % 3));
     this.stars.setVisible(this.state === 'dizzy').setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
   }
 

@@ -7,16 +7,21 @@ You find words and put them together to change what you can do: a **noun** is so
 | Nouns | Adjectives | Verbs | Adverbs |
 | --- | --- | --- | --- |
 | **sword** | **BIG**: reaches further, hits harder | **slide** | **quickly**: much faster |
-| **hammer**: slow but strong, slams the ground when struck down in the air | **light**: much quicker | | **upwards**: slides up walls, shoots up out of the air |
-| **boomerang**: hits on its way out and back, fetches words | **bouncy**: a strike down throws him very high, even off the ground | | **forever**: only a wall, a jump or Shift ends it |
+| **hammer**: slow but strong, slams the ground when struck down in the air | **light**: much quicker | **spin**: whirls the noun around him, hits both sides and knocks shots away | **upwards**: takes him up |
+| **boomerang**: hits on its way out and back, fetches words | **bouncy**: a strike down throws him very high, even off the ground | **vanish**: he is erased, and drawn again further on. Enemies are no obstacle, walls are | **forever**: goes on until Shift is pressed again |
 | **umbrella**: hold Space in the air to float, keeps off what falls | **sticky**: enemies are stuck for a moment | | **dangerously**: hurts everyone in its way |
+| **spear**: stabs far ahead, through several enemies | **double**: everything it hits is hit again | | **safely**: nothing can hurt him during the verb |
+| **bow**: shoots arrows | **burning**: sets enemies on fire, and they pass it on | | **twice**: the second one right after it is free |
+| **bomb**: blows up everything near it, and throws him up without hurting him | **hungry**: hurting enemies gives his letters back | | |
 
 ### Where words come from
 
-Only the sword and the slide lie in the levels. All other words come from enemies, plus a few secret places that hold a different word every time.
+Only the sword and the slide lie in the levels. All other words come from boxes, enemies, and a few secret places that hold a different word every time.
 
-- **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and hits erase two letters. **forever**: gets up again once.
-- **Beaten, they may drop it.** Erasers, paper cranes, pens and paper planes can also drop a word without wearing one, and the stapler always drops one.
+- **Boxes hold a noun he does not have,** or an adjective when he has all nouns. Touch or strike them. Each one opens once until the words are erased.
+
+- **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and hits erase two letters. **forever**: gets up again once. **double**: splits into two small ones. **hungry**: its hits make it healthier. **safely**: a bubble keeps off the first hit.
+- **Beaten, they may drop it.** Many kinds can also drop one certain word without wearing it (see `drops` in `src/mobs.ts`), and every boss but the last one always drops one.
 - **He can carry six words.** The number is on the words page (B). The small cross next to a word throws it away.
 - **After the last level the words are erased,** and the next time starts with none. The Collected words page remembers all he ever had.
 
@@ -27,16 +32,18 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | Key | Action |
 | --- | --- |
 | A / D or arrow keys | run |
-| Space | jump (hold to go higher), also off a wall |
+| Space | jump (hold to go higher), also off a wall. In ink every press is a stroke up, and in wind holding it lifts you |
 | Left mouse button | use your noun |
 | Right mouse button | parry, just before a hit lands. It covers every side. A parry that blocks nothing needs almost a second before the next one |
 | W or S (up or down), held | strike up or down |
-| Shift | use your verb (slide). In the air it is a dive |
+| Shift | use your verb. A slide in the air is a dive |
 | S + Space | drop through a ruler |
 | B | open your words, only while playing |
 | R | start again |
-| Esc | main menu |
+| Esc | main menu. It also lets the mouse out of the game |
 | M | sound on or off |
+
+While you play, the mouse stays inside the game, so a click never lands next to it. Esc lets it out, and Play takes it again. Going to another window opens the words page as a pause.
 
 His health is the word "health" in the corner. Every hit erases a letter.
 
@@ -48,11 +55,21 @@ His health is the word "health" in the corner. Every hit erases a letter.
 - **Air parry:** a parry in the air throws you up, higher than a jump.
 - **Wall kick:** jump right after hitting a wall at high speed, and you leave it just as fast.
 
-There are two levels. Walk off the right edge of the last page to turn it, and off the left edge of the first page to go back. After the last level come the end and the main menu. Play goes on in the level you were in.
+### Ground
+
+- **White-out** is slippery, and slides go twice as far on it.
+- **Pencil tips** hurt, but a strike down bounces off them.
+- **Ink** is for swimming.
+- **Rubber** throws you up, higher with Space held.
+- **Glue** makes you slow.
+- **Wind** carries you up while you hold Space, faster under an umbrella.
+- **Sticky notes** come off soon after you step on them, and come back later.
+
+There are four levels: ruled paper, squared paper, a sketchbook with white-out, pencil tips and ink, and music paper with rubber, wind, glue and sticky notes. Walk off the right edge of the last page to turn it, and off the left edge of the first page to go back. After the last level come the end and the main menu. Play goes on in the level you were in.
 
 ### Bosses
 
-A boss waits on the last page of each level: a **stapler** in the first, a **calculator** in the second. The doors shut behind you, your health is whole again, and the boss's name at the bottom of the screen is its health. Every attack has its own warning and can be dodged or parried. A parried bite or fall makes the boss dizzy, and then it takes more damage. What it shoots flies back when you parry it. At half health it gets faster. Bouncing on its head works once or twice, then it shoots straight up.
+A boss waits on the last page of each level: a **stapler**, a **calculator**, **scissors** and a **metronome**, which does everything on the beat. The doors shut behind you, your health is whole again, and the boss's name at the bottom of the screen is its health. Every attack has its own warning and can be dodged or parried. A parried bite or fall makes the boss dizzy, and then it takes more damage. What it shoots flies back when you parry it. At half health it gets faster. Bouncing on its head works once or twice, then it shoots straight up.
 
 If you lose, or press R, you start again right at its door.
 
@@ -78,15 +95,18 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | `src/levels.ts` | The levels, drawn with letters. Edit it to move platforms, words and enemies, or to add a level. |
 | `src/level.ts` | The level he is in right now, which cracked blocks are broken and which doors are shut |
 | `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts` | The enemies: their health, how they behave, and how they are drawn |
-| `src/Boss.ts`, `src/bossArt.ts` | The bosses: their attacks and how they are drawn |
+| `src/bosses.ts`, `src/Boss.ts`, `src/Scissors.ts`, `src/Metronome.ts` | The bosses and their attacks. How they are drawn is in the files with `Art` in their name |
 | `src/Fight.ts`, `src/Door.ts` | The room of a boss: doors, camera, start and end of the fight |
 | `src/Shot.ts`, `src/face.ts` | Everything enemies shoot, and the eyes they have |
 | `src/words.ts` | Every word in the game, how often a verb can be used, and which words he carries and has equipped |
 | `src/effects.ts`, `src/rubber.ts` | Dust, scraps of paper, crossed out and ripped enemies, shaking, the eraser |
 | `src/sound.ts` | Every sound. They are made by code too, there are no sound files |
-| `src/config.ts` | How many words he can carry, what words do on enemies, camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, the slide, and what the nouns and adjectives do |
+| `src/config.ts` | How many words he can carry, what words do on enemies, the ground, camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, the slide, and what the nouns and adjectives do |
 | `src/Player.ts` | Controls, movement and what the words do |
-| `src/Boomerang.ts`, `src/Crack.ts` | The boomerang on its way, and blocks that break |
+| `src/Boomerang.ts`, `src/Arrow.ts`, `src/Bomb.ts` | What he throws and shoots |
+| `src/Box.ts`, `src/Crack.ts`, `src/StickyNote.ts` | Boxes with words, blocks that break, notes that come off |
+| `src/air.ts` | The surface of the ink, and the lines in the wind |
+| `src/cursor.ts` | Keeps the mouse in the game, and draws a cursor in its menus |
 | `src/scenes/` | Main menu, game, equip menu, and the health word and equipped words on top of the game |
 | `src/ui.ts` | Buttons, handwriting and paper slips for the menus |
 | `src/stickman.ts`, `src/nounArt.ts` | The stick man's poses and animations, and what he holds |
