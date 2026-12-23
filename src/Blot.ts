@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { RES, TILE } from './config';
 import { dust } from './effects';
-import { cellAt, WORLD_W } from './level';
+import { cellAt, level } from './level';
 import type { Mob } from './Mob';
 import type { Player } from './Player';
 import { drawnTexture } from './ui';
@@ -45,7 +45,7 @@ export class Blot {
     this.image.setPosition(this.x, this.y).setRotation(Math.atan2(this.vy, this.vx));
 
     if (cellAt(Math.floor(this.x / TILE), Math.floor(this.y / TILE)) === '#') this.splash();
-    if (this.x < -TILE || this.x > WORLD_W + TILE || Math.abs(this.y) > 3000) this.remove();
+    if (this.x < -TILE || this.x > level.width + TILE || Math.abs(this.y) > 3000) this.remove();
     if (this.gone) return undefined;
 
     if (this.returned) {
@@ -64,10 +64,8 @@ export class Blot {
     }
     if (!this.hits(player)) return undefined;
     const result = player.takeHit({ x: this.x - this.vx, y: this.y - this.vy });
-    if (result === 'hurt') {
-      this.splash();
-      return 'hurt';
-    }
+    if (result === 'hurt' || result === 'blocked') this.splash();
+    if (result === 'hurt') return 'hurt';
     if (result !== 'parried') return undefined;
     // Back to where it came from, or straight back if that bottle is gone.
     this.returned = true;

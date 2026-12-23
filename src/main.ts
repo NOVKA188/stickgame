@@ -7,6 +7,7 @@ import { EquipScene } from './scenes/EquipScene';
 import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
 import { MenuScene } from './scenes/MenuScene';
+import { TurnScene } from './scenes/TurnScene';
 import { words } from './words';
 
 // All text is drawn into pictures once, so the handwriting font has to be ready first.
@@ -33,7 +34,7 @@ const game = new Phaser.Game({
     },
   },
   // Later scenes are drawn on top of earlier ones.
-  scene: [BootScene, GameScene, HudScene, EquipScene, MenuScene],
+  scene: [BootScene, GameScene, HudScene, EquipScene, TurnScene, MenuScene],
 });
 
 // Lets you inspect the running game from the browser console while developing.

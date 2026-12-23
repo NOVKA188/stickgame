@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { Actor } from './Actor';
-import { MOVE, PARRY, RES, TILE } from './config';
+import { ADJECTIVES, MOVE, PARRY, RES, TILE } from './config';
 import { dust, pencilMark, spark } from './effects';
 import { cellAt } from './level';
 import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, type MobPose } from './mobArt';
 import { mobBook, type MobKind } from './mobs';
+import { drawGlue } from './nounArt';
 import type { Pt } from './pencil';
-import type { Player, Strike } from './Player';
+import type { Player } from './Player';
+import type { Strike } from './strike';
 import { drawnTexture } from './ui';
 
 /** What enemies need from the scene they are in. */
@@ -44,7 +46,11 @@ export abstract class Mob extends Actor {
   protected lean = 0;
   private health: number;
   protected hurtTime = 0;
-  private lastSwing = 0;
+  /** The last swings that hit it. */
+  private hitBy: number[] = [];
+  /** Seconds that glue still holds it. */
+  private glued = 0;
+  private glue: Phaser.GameObjects.Image;
   protected dangerArea = new Phaser.Geom.Rectangle();
   private walked = 0;
   protected picture: Phaser.GameObjects.Image;
@@ -60,7 +66,13 @@ export abstract class Mob extends Actor {
     this.health = kind.health;
     this.picture = arena.add.image(0, 0, mobTexture(arena, kind.id, 'walk0')).setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES);
     this.stars = arena.add.image(0, -kind.height - 18, dizzyStars(arena, 0)).setScale(1 / RES).setVisible(false);
-    this.view.add([this.picture, this.stars]);
+    const glueWidth = kind.width + 40;
+    const glue = drawnTexture(arena, `glue:${kind.width}`, glueWidth, 34, (pencil, ctx) => {
+      ctx.translate(glueWidth / 2, 28);
+      drawGlue(pencil, kind.width / 2);
+    });
+    this.glue = arena.add.image(0, 0, glue).setOrigin(0.5, 28 / 34).setScale(1 / RES).setVisible(false);
+    this.view.add([this.picture, this.stars, this.glue]);
     this.facing = -1;
     this.placeAt(x, feetY);
   }
@@ -70,8 +82,16 @@ export abstract class Mob extends Actor {
 
   protected step(dt: number): void {
     if (this.gone) return;
-    this.timer -= dt;
+    this.glued -= dt;
     this.hurtTime -= dt;
+    // Glue stops everything it does, and its clock too.
+    if (this.glued > 0) {
+      this.body.setVelocityX(0);
+      if (this.flies || this.body.velocity.y < 0) this.body.setVelocityY(0);
+      this.takeStrikes();
+      return;
+    }
+    this.timer -= dt;
     this.walked += Math.abs(this.body.velocity.x) * dt;
 
     if (this.state === 'dizzy') {
@@ -82,22 +102,30 @@ export abstract class Mob extends Actor {
       this.think(dt);
     }
 
+    this.takeStrikes();
     const { player } = this.arena;
-    const { strike } = player;
-    if (strike && strike.swing !== this.lastSwing && this.touches(strike.left, strike.top, strike.right, strike.bottom)) {
-      this.lastSwing = strike.swing;
-      this.struck(strike, this.x < player.x ? -1 : 1);
-      if (strike.aim === 'down') player.bounce();
-      this.arena.freeze(45);
-    }
     if (this.gone || this.hurtTime > 0 || this.state === 'dizzy' || this.state === 'thrown') return;
     const hurts = this.touchHurts === 'always' || (this.touchHurts === 'attack' && this.state === 'attack');
     if (hurts && this.touchesPlayer()) this.bump(player);
   }
 
-  /** His sword hits it. `away` is the side it is on. */
-  protected struck({ aim, damage }: Strike, away: number): void {
-    this.takeDamage(damage, { side: { x: away * 240, y: -120 }, up: { x: away * 40, y: -380 }, down: { x: 0, y: 160 } }[aim]);
+  /** Whatever of his is in the way right now: what he holds, throws or slides into it with. */
+  private takeStrikes(): void {
+    const { player } = this.arena;
+    for (const strike of player.strikes) {
+      if (this.gone || this.hitBy.includes(strike.swing) || !this.touches(strike.left, strike.top, strike.right, strike.bottom)) continue;
+      this.hitBy = [strike.swing, ...this.hitBy].slice(0, 5);
+      this.struck(strike, this.x < strike.fromX ? -1 : 1);
+      if (strike.sticky && this.state !== 'thrown') this.glued = ADJECTIVES.stickyTime;
+      if (strike.aim === 'down' && strike.carries) player.bounce();
+      this.arena.freeze(45);
+    }
+  }
+
+  /** `away` is the side it is on. */
+  protected struck({ aim, damage, push }: Strike, away: number): void {
+    const { x, y } = { side: { x: away * 240, y: -120 }, up: { x: away * 40, y: -380 }, down: { x: 0, y: 160 } }[aim];
+    this.takeDamage(damage, { x: x * push, y });
   }
 
   /** The part of it that hurts. */
@@ -123,6 +151,10 @@ export abstract class Mob extends Actor {
     const result = player.takeHit(this.hitsFrom());
     if (result === 'hurt') {
       this.arena.freeze(60);
+      this.afterHit();
+    }
+    if (result === 'blocked') {
+      this.arena.freeze(40);
       this.afterHit();
     }
     if (result === 'parried') {
@@ -226,6 +258,7 @@ export abstract class Mob extends Actor {
       .setRotation(this.lean)
       .setPosition(Math.sin(this.scene.time.now / 11) * shake - Math.sin(this.lean) * middle, (Math.cos(this.lean) - 1) * middle)
       .setAlpha(this.hurtTime > 0 ? 0.55 : 1);
+    this.glue.setVisible(this.glued > 0);
     this.stars.setVisible(this.state === 'dizzy').setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
   }
 }

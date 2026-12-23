@@ -4,6 +4,13 @@ A 2D platformer that takes place in a student's notebook. Everything is drawn in
 
 You find words and put them together to change what you can do: a **noun** is something you hold, an **adjective** changes it (sword, BIG sword), a **verb** is a move and an **adverb** changes that (slide, slide quickly).
 
+| Nouns | Adjectives | Verbs | Adverbs |
+| --- | --- | --- | --- |
+| **sword** | **BIG**: reaches further, hits harder | **slide** | **quickly**: much faster |
+| **hammer**: slow but strong, slams the ground when struck down in the air | **light**: much quicker | | **upwards**: slides up walls, shoots up out of the air |
+| **boomerang**: hits on its way out and back, fetches words | **bouncy**: a strike down throws him very high, even off the ground | | **forever**: only a wall, a jump or Shift ends it |
+| **umbrella**: hold Space in the air to float, keeps off what falls | **sticky**: enemies are stuck for a moment | | **dangerously**: hurts everyone in its way |
+
 Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 
 ## Controls
@@ -12,9 +19,9 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | --- | --- |
 | A / D or arrow keys | run |
 | Space | jump (hold to go higher), also off a wall |
-| Left mouse button | use your noun (swing the sword) |
+| Left mouse button | use your noun |
 | Right mouse button | parry, just before a hit lands |
-| W or S (up or down), held | aim the sword or the parry up or down. A and D aim to the sides |
+| W or S (up or down), held | aim your noun or the parry up or down. A and D aim to the sides |
 | Shift | use your verb (slide). In the air it is a dive |
 | S + Space | drop through a ruler |
 | B | open your words, only while playing |
@@ -31,6 +38,8 @@ His health is the word "health" in the corner. Every hit erases a letter.
 - **Air parry:** a parry in the air throws you the other way: down for height, sideways for speed.
 - **Wall kick:** jump right after hitting a wall at high speed, and you leave it just as fast.
 
+There are two levels. Walk off the right edge of the last page to turn it, and off the left edge of the first page to go back. Play goes on in the level you were in.
+
 There is no explaining text inside the game itself. Explanations belong on the How to play page.
 
 ## Work on it from your computer
@@ -44,21 +53,23 @@ npm install
 npm run dev
 ```
 
-Open the address it prints. The page reloads by itself when you save a file. Add `?debug` to the address to see the collision boxes.
+Open the address it prints. The page reloads by itself when you save a file. Add `?debug` to the address to see the collision boxes, or `?level=2` to begin at the second level (that works on the website too).
 
 ## Where things are
 
 | File | What it does |
 | --- | --- |
-| `src/level.ts` | The level, drawn with letters. Edit it to move platforms, words and enemies. |
+| `src/levels.ts` | The levels, drawn with letters. Edit it to move platforms, words and enemies, or to add a level. |
+| `src/level.ts` | The level he is in right now, and which cracked blocks are broken |
 | `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts` | The enemies: their health, how they behave, and how they are drawn |
 | `src/words.ts` | Every word in the game, how often a verb can be used, and which words are found and equipped |
-| `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, slide and sword |
+| `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, the slide, and what the nouns and adjectives do |
 | `src/Player.ts` | Controls, movement and what the words do |
+| `src/Boomerang.ts`, `src/Crack.ts` | The boomerang on its way, and blocks that break |
 | `src/scenes/` | Main menu, game, equip menu, and the health word and equipped words on top of the game |
 | `src/ui.ts` | Buttons, handwriting and paper slips for the menus |
-| `src/stickman.ts`, `src/sword.ts` | The stick man's poses and animations, and his sword |
-| `src/terrain.ts`, `src/paper.ts` | Drawing of the platforms and the notebook pages |
+| `src/stickman.ts`, `src/nounArt.ts` | The stick man's poses and animations, and what he holds |
+| `src/terrain.ts`, `src/paper.ts`, `src/pages.ts` | Drawing of the platforms and the notebook pages |
 | `src/pencil.ts` | The pencil itself |
 
 ## New enemies

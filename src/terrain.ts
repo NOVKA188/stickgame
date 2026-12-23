@@ -1,11 +1,12 @@
 import { PAGE_COLS, TILE } from './config';
-import { cellAt, COLS, ROWS } from './level';
+import { cellAt, letterAt, level, ROWS } from './level';
 import type { Pencil, Pt } from './pencil';
 
 const HATCH_GAP = 13;
 
-const solid = (col: number, row: number) => cellAt(col, row) === '#';
-const outside = (col: number, row: number) => col < 0 || col >= COLS || row < 0 || row >= ROWS;
+/** Cracked blocks are not part of the page, they are drawn on top of it (see Crack.ts). */
+const solid = (col: number, row: number) => letterAt(col, row) === '#';
+const outside = (col: number, row: number) => col < 0 || col >= level.cols || row < 0 || row >= ROWS;
 /** Blocks run on past the edge of the page, so there is no open side (and no outline) there. */
 const open = (col: number, row: number) => !solid(col, row) && !outside(col, row);
 
@@ -96,7 +97,7 @@ function depthFade(x: number, y: number): number {
 function rulers(from: number, to: number): [Pt, Pt][] {
   const out: [Pt, Pt][] = [];
   for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
+    for (let col = 0; col < level.cols; col++) {
       if (cellAt(col, row) !== '-' || cellAt(col - 1, row) === '-') continue;
       let end = col;
       while (cellAt(end, row) === '-') end++;

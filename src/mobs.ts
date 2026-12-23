@@ -3,7 +3,7 @@ export type MobId = 'scribble' | 'inkBottle' | 'eraser' | 'crane' | 'pen' | 'pla
 export interface MobKind {
   id: MobId;
   name: string;
-  /** The letter that places it in the level map (see level.ts). */
+  /** The letter that places it in the level map (see levels.ts). */
   letter: string;
   health: number;
   /** Size of the box that hits and can be hit. */

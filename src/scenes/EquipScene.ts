@@ -80,7 +80,7 @@ export class EquipScene extends Phaser.Scene {
       if (equipped) {
         // Faded when it does nothing because its partner is missing.
         const alpha = words.missingFor(equipped) ? 0.4 : 1;
-        sheet.add(wordImage(this, middle, BLANK_Y - 8, equipped, 38, 'center').setAlpha(alpha));
+        sheet.add(wordImage(this, middle, BLANK_Y - 8, equipped, Math.min(38, Math.floor((38 * (COLUMN - 34)) / textWidth(equipped.text, 38))), 'center').setAlpha(alpha));
         addChoice(equipped, left + 10, BLANK_Y - 44, COLUMN - 20, 50);
       }
     });

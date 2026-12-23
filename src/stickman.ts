@@ -122,6 +122,17 @@ const ANIMS = {
       grip: -55,
     })),
   },
+  // Hanging from an open umbrella, held up in front of him.
+  float: {
+    fps: 4,
+    frames: frames(4, (i) => ({
+      hip: { x: 0, y: -28 },
+      lean: -0.06 + wave(i, 4) * 0.05,
+      hands: [{ x: -12, y: 15 + wave(i, 4) }, { x: 13, y: -15 }],
+      feet: [{ x: -7 - wave(i, 4) * 2, y: -2 }, { x: 7 - wave(i, 4) * 2, y: -6 }],
+      grip: -90,
+    })),
+  },
   land: {
     fps: 10,
     frames: frames(2, (i) => ({

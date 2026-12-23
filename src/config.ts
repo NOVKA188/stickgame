@@ -87,9 +87,10 @@ export const PARRY = {
   dizzyTime: 1.8,
 };
 
-/** The "slide" verb. The adverb "quickly" multiplies its speed. */
+/** The "slide" verb, and what the adverbs do to it. */
 export const SLIDE = {
   speed: 430,
+  /** "quickly" multiplies its speed. */
   quickly: 1.6,
   time: 0.45,
   /** Speed when he has to keep going because the ceiling is too low to stand up. */
@@ -101,17 +102,63 @@ export const SLIDE = {
   jumpBoost: 70,
   /** Jumping off in the last moment of a slide does not wear the verb. */
   freeJumpTime: 0.13,
+  /** "upwards": how fast he goes up, for how long out of the air and along a wall, and what is left at the end. */
+  riseSpeed: 460,
+  riseTime: 0.26,
+  climbTime: 0.38,
+  riseEnd: 210,
+  /** "dangerously": how much it hurts to be slid into. */
+  damage: 2,
 };
 
-/** The "sword" noun. */
-export const SWORD = {
-  swingTime: 0.26,
-  /** A strike down in the air bounces him this high off whatever it hits. */
-  bounceHeight: 104,
-  /** Blade length and width and how much a hit hurts, plain and with the adjective "BIG". */
-  plain: { length: 34, width: 6, damage: 1 },
-  big: { length: 66, width: 13, damage: 2 },
+export interface NounSize {
+  /** How far it reaches from his hand, and how thick it is. */
+  length: number;
+  width: number;
+  damage: number;
+}
+
+export interface NounKind {
+  /** Seconds a swing takes. */
+  time: number;
+  /** The part of the swing that hits, from 0 to 1. */
+  hits: [number, number];
+  /** How hard it pushes enemies. 1 = the sword. */
+  push: number;
+  plain: NounSize;
+  big: NounSize;
+}
+
+/** The nouns he can hold, plain and with the adjective "BIG". */
+export const NOUNS = {
+  sword: { time: 0.26, hits: [0.2, 0.85], push: 1, plain: { length: 34, width: 6, damage: 1 }, big: { length: 66, width: 13, damage: 2 } },
+  hammer: { time: 0.5, hits: [0.4, 0.85], push: 1.7, plain: { length: 42, width: 17, damage: 2 }, big: { length: 64, width: 27, damage: 3 } },
+  boomerang: { time: 0.2, hits: [0.3, 0.7], push: 0.8, plain: { length: 27, width: 8, damage: 1 }, big: { length: 44, width: 13, damage: 2 } },
+  umbrella: { time: 0.28, hits: [0.2, 0.85], push: 1.3, plain: { length: 40, width: 9, damage: 1 }, big: { length: 62, width: 13, damage: 2 } },
+} satisfies Record<string, NounKind>;
+
+/** A strike down in the air bounces him this high off whatever it hits. */
+export const BOUNCE_HEIGHT = 104;
+
+/** What the other adjectives do to a noun. */
+export const ADJECTIVES = {
+  /** "light": swings take this share of the time. */
+  lightTime: 0.6,
+  /** "bouncy": how high a strike down throws him, also off the ground, and how much harder it pushes. */
+  bouncyHeight: 185,
+  bouncyPush: 1.6,
+  /** "sticky": enemies cannot move or attack for this long. */
+  stickyTime: 1.6,
 };
+
+/** The hammer, struck down in the air, slams the ground: this far to both sides. */
+export const SLAM = { reach: 88, bigReach: 130, time: 0.1 };
+
+/** The thrown boomerang. `range` is how far it flies before it turns around. */
+export const BOOMERANG = { speed: 620, range: 235, bigRange: 320, returnSpeed: 640, bouncyTime: 1.3 };
+
+/** Holding Space in the air with the umbrella: how fast he comes down. */
+export const FLOAT = { speed: 95, big: 72, light: 58 };
 
 export const COLORS = {
   paper: '#fbf7ec',

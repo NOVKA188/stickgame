@@ -11,7 +11,7 @@ Before you suggest anything, read these files, because the game changes often:
 - `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts`: the enemies that exist and what the code can already do
 - `src/Player.ts`, `src/config.ts`: what the player can do, with all speeds and times
 - `src/words.ts`: the words he can equip
-- `src/level.ts`: the level and how much space there is
+- `src/levels.ts`: the levels and how much space there is
 
 What makes a mob good here:
 

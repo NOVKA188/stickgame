@@ -75,12 +75,17 @@ export abstract class Actor {
   /** Runs once per drawn frame. */
   update(delta: number): void {
     if (!this.scene.physics.world.isPaused) this.sinceStep += delta;
-    const t = Phaser.Math.Clamp(this.sinceStep / STEP_MS, 0, 1);
+    const t = this.blend;
     this.view.setPosition(
       Phaser.Math.Linear(this.before.x, this.now.x, t),
       Phaser.Math.Linear(this.before.y, this.now.y, t),
     );
     this.view.setScale(this.facing, 1);
+  }
+
+  /** How far the drawing is between the last two steps, from 0 to 1. */
+  protected get blend(): number {
+    return Phaser.Math.Clamp(this.sinceStep / STEP_MS, 0, 1);
   }
 
   destroy(): void {

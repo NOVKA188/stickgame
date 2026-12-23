@@ -5,7 +5,7 @@ import { mobBook, MOBS } from '../mobs';
 import { drawPaper } from '../paper';
 import { letteringWidth, textWidth, type Pencil } from '../pencil';
 import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
-import { words, WORD_TYPES, WORDS } from '../words';
+import { PHRASE_ORDER, words, WORD_TYPES, WORDS } from '../words';
 
 type Page = 'contents' | 'how' | 'words' | 'mobs';
 
@@ -73,7 +73,7 @@ export class MenuScene extends Phaser.Scene {
   private play(): void {
     if (this.flipping) return;
     this.choices.enabled = false;
-    this.scene.launch('game');
+    this.scene.launch('game', {});
     this.flip(this.page, 'out', () => this.scene.stop());
   }
 
@@ -119,18 +119,27 @@ export class MenuScene extends Phaser.Scene {
     const found = WORDS.filter((word) => words.isFound(word)).length;
     this.page.add(handwriting(this, 560, 74, `${found} of ${total} found`, 28, { dark: 0.8 }));
 
-    let row = 0;
-    for (const { type } of WORD_TYPES) {
-      for (const word of WORDS.filter((w) => w.type === type)) {
-        const y = 144 + row * 60;
-        const known = words.isFound(word);
-        this.page.add(handwriting(this, LEFT, y, type, 22, { dark: 0.75 }));
+    // Four columns, one for each type. The word that is pointed at tells what it does.
+    let about: Phaser.GameObjects.Image | undefined;
+    const tell = (text: string) => {
+      about?.destroy();
+      about = handwriting(this, MIDDLE, 354, text, 27, { align: 'center' });
+      this.page.add(about);
+    };
+    PHRASE_ORDER.forEach((type, column) => {
+      const middle = LEFT + 84 + column * 168;
+      WORDS.filter((word) => word.type === type).forEach((word, i) => {
+        const y = 174 + i * 40;
+        if (!words.isFound(word)) {
+          this.page.add(handwriting(this, middle, y, '?', 32, { align: 'center', dark: 0.75 }));
+          return;
+        }
         // A broken word is crossed out until it is found again.
-        if (known) this.page.add([wordImage(this, 210, y, word, 34), handwriting(this, 340, y, word.about, 26)]);
-        else this.page.add(handwriting(this, 210, y, '?  ?  ?', 34, { dark: 0.7 }));
-        row++;
-      }
-    }
+        this.page.add(wordImage(this, middle, y, word, 32, 'center'));
+        const width = textWidth(word.text, 32) + 26;
+        this.choices.add({ x: middle - width / 2, y: y - 28, width, height: 38, point: () => tell(word.about) });
+      });
+    });
 
     if (found === 0) return;
     // Erasing asks once more before it does anything.
@@ -184,6 +193,7 @@ export class MenuScene extends Phaser.Scene {
       if (page === 'contents') drawTitle(pencil);
       else pencil.write({ how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
       if (page === 'how') drawHowTo(pencil);
+      if (page === 'words') drawWordTypes(pencil);
       if (page === 'mobs') drawMobs(pencil);
     });
   }
@@ -234,16 +244,16 @@ function drawHowTo(pencil: Pencil): void {
     pencil.write(about, x + 94, y, 26);
   });
   const example = (y: number, before: string, after: string) => {
-    const end = x + textWidth(before, 32);
-    pencil.write(before, x, y, 32);
+    const end = x + textWidth(before, 29);
+    pencil.write(before, x, y, 29);
     pencil.arrow([{ x: end + 12, y: y - 8 }, { x: end + 42, y: y - 8 }], { width: 2 });
-    pencil.write(after, end + 56, y, 32);
+    pencil.write(after, end + 56, y, 29);
   };
-  example(244, 'sword', 'BIG sword');
-  example(278, 'slide', 'slide quickly');
+  example(237, 'sword', 'BIG sword');
+  example(267, 'slide', 'slide quickly');
 
-  const tips = ['A verb breaks when its marks run out.', 'Strike down in the air to bounce.', 'Jump out of a slide to fly far.', 'Parry in the air to get thrown.'];
-  tips.forEach((tip, i) => pencil.write(tip, x, 324 + i * 30, 25));
+  const tips = ['A verb breaks when its marks run out.', 'Strike down in the air to bounce.', 'Jump out of a slide to fly far.', 'Parry in the air to get thrown.', 'Walk off the last page to turn it.'];
+  tips.forEach((tip, i) => pencil.write(tip, x, 300 + i * 28.5, 25));
 }
 
 /** A computer mouse with one button shaded. */
@@ -255,6 +265,16 @@ function drawMouse(pencil: Pencil, x: number, y: number, button: -1 | 1): void {
   pencil.circleAround(x - 9, y - 12, 18, 25, line);
   pencil.stroke([{ x: x - 8, y: y - 1 }, { x: x + 8, y: y - 1 }], line);
   pencil.stroke([{ x, y: y - 11 }, { x, y: y - 1 }], line);
+}
+
+function drawWordTypes(pencil: Pencil): void {
+  PHRASE_ORDER.forEach((type, column) => {
+    const middle = LEFT + 84 + column * 168;
+    const { plural } = WORD_TYPES.find((t) => t.type === type)!;
+    pencil.write(plural, middle, 124, 26, { align: 'center', dark: 0.75 });
+    const half = textWidth(plural, 26) / 2 + 6;
+    pencil.sketchLine({ x: middle - half, y: 130 }, { x: middle + half, y: 130 }, { width: 1.8, dark: 0.7 });
+  });
 }
 
 function drawMobs(pencil: Pencil): void {

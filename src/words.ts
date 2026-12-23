@@ -6,7 +6,7 @@ export interface Word {
   id: string;
   text: string;
   type: WordType;
-  /** The letter that places this word in the level map (see level.ts). */
+  /** The letter that places this word in the level map (see levels.ts). */
   letter: string;
   about: string;
   /** Verbs only: how often it can be used before it breaks. */
@@ -19,9 +19,18 @@ export interface Word {
  */
 export const WORDS: Word[] = [
   { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'Left click to swing it. Aim with W and S.' },
+  { id: 'hammer', text: 'hammer', type: 'noun', letter: 'h', about: 'Slow but strong. Strike down in the air to slam the ground.' },
+  { id: 'boomerang', text: 'boomerang', type: 'noun', letter: 'o', about: 'Hits on its way out and back. It also fetches words.' },
+  { id: 'umbrella', text: 'umbrella', type: 'noun', letter: 'u', about: 'Hold Space in the air to float. It keeps off what falls on you.' },
   { id: 'big', text: 'BIG', type: 'adjective', letter: 'b', about: 'Your noun reaches further and hits harder.' },
+  { id: 'light', text: 'light', type: 'adjective', letter: 'i', about: 'Your noun is much quicker.' },
+  { id: 'bouncy', text: 'bouncy', type: 'adjective', letter: 'y', about: 'Strike down to bounce very high, even off the ground.' },
+  { id: 'sticky', text: 'sticky', type: 'adjective', letter: 't', about: 'Enemies you hit are stuck for a moment.' },
   { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Shift to slide. Breaks after 10 uses.', uses: 10 },
   { id: 'quickly', text: 'quickly', type: 'adverb', letter: 'q', about: 'Your verb goes much faster.' },
+  { id: 'upwards', text: 'upwards', type: 'adverb', letter: 'w', about: 'Slide up walls, and shoot up instead of diving down.' },
+  { id: 'forever', text: 'forever', type: 'adverb', letter: 'f', about: 'Only a wall, a jump or Shift ends the slide.' },
+  { id: 'dangerously', text: 'dangerously', type: 'adverb', letter: 'd', about: 'Your slide hurts everyone in its way.' },
 ];
 
 export const WORD_TYPES: { type: WordType; plural: string; about: string }[] = [

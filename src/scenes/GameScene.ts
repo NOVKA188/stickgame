@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
 import type { Actor } from '../Actor';
 import { Blot } from '../Blot';
-import { PAGE_COLS, RES, TILE, VIEW_H, VIEW_W } from '../config';
+import { RES, TILE, VIEW_H, VIEW_W } from '../config';
+import { Crack } from '../Crack';
 import { dust, snapWord, spark } from '../effects';
-import { COLS, gridOf, placesOf, RESPAWNS, WORLD_H, WORLD_W } from '../level';
+import { gridOf, letterAt, level, placesOf, ROWS, WORLD_H } from '../level';
 import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
 import { MOBS } from '../mobs';
-import { drawPaper, PAGE_W } from '../paper';
+import { pageCount, pageTexture } from '../pages';
+import { PAGE_W } from '../paper';
 import { Player } from '../Player';
-import { drawTerrain } from '../terrain';
-import { drawnTexture, handwriting } from '../ui';
+import { handwriting } from '../ui';
 import { words, WORDS, type Word } from '../words';
 
 /** How far the camera looks ahead of him in the direction he faces. */
@@ -31,7 +32,10 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** Milliseconds that time still stands still. */
   private frozen = 0;
   private over = false;
-  private respawn = RESPAWNS[0];
+  private leaving = false;
+  private respawn = { x: 0, y: 0 };
+  private cracks: Crack[] = [];
+  private solid!: Phaser.Tilemaps.TilemapLayer;
   private pickups: Pickup[] = [];
   private lookAhead = 0;
 
@@ -39,10 +43,14 @@ export class GameScene extends Phaser.Scene implements Arena {
     super('game');
   }
 
-  create(): void {
-    this.respawn = RESPAWNS[0];
-    this.lookAhead = LOOK_AHEAD;
-    for (let page = 0; page < COLS / PAGE_COLS; page++) {
+  /** `from` is -1 when he comes back from the next level: then he starts at the end of this one. */
+  create({ from = 1 }: { from?: number }): void {
+    const { respawns } = level;
+    this.respawn = from > 0 ? respawns[0] : respawns[respawns.length - 1];
+    this.lookAhead = LOOK_AHEAD * from;
+    this.leaving = false;
+    level.mendBlocks();
+    for (let page = 0; page < pageCount(); page++) {
       this.add.image(page * PAGE_W, 0, pageTexture(this, page)).setOrigin(0).setScale(1 / RES);
     }
     this.pickups = [];
@@ -51,18 +59,24 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => words.off('break', this.onBreak, this));
 
     // Walls on the left and right only: he can jump above the page and fall off the bottom.
-    this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H, true, true, false, false);
+    this.physics.world.setBounds(0, 0, level.width, WORLD_H, true, true, false, false);
 
     this.player = new Player(this, this.respawn.x, this.respawn.y);
+    this.player.facing = from;
     this.blots = [];
     this.mobs = MOBS.flatMap((kind) => placesOf(kind.letter).map(({ x, y }) => new MOB_CLASSES[kind.id](this, kind, x, y)));
     this.standOnPlatforms([this.player, ...this.mobs]);
+    this.cracks = [];
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < level.cols; col++) if (letterAt(col, row) === 'x') this.cracks.push(new Crack(this, col, row));
+    }
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.breakBlocks, this);
     this.frozen = 0;
     this.over = false;
     this.physics.world.resume();
 
     this.cameras.main
-      .setBounds(0, 0, WORLD_W, WORLD_H)
+      .setBounds(0, 0, level.width, WORLD_H)
       .setZoom(RES)
       .startFollow(this.player.view, false, 0.14, 0.12, -this.lookAhead, VIEW_H * 0.12)
       .setDeadzone(VIEW_W * 0.04, VIEW_H * 0.12);
@@ -92,11 +106,17 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.mobs = this.mobs.filter((mob) => !mob.gone);
 
     const { x, y } = player.view;
-    for (const point of RESPAWNS) if (point.x <= x && point.x > this.respawn.x) this.respawn = point;
+    for (const point of level.respawns) if (point.x <= x && point.x > this.respawn.x) this.respawn = point;
     if (y > WORLD_H + 3 * TILE && player.alive) this.fellOff();
     if (!player.alive && !this.over) this.lose();
+    if (player.alive && !this.leaving) this.turnPage();
 
-    const near = this.pickups.find((p) => Math.abs(p.x - x) < p.image.displayWidth / 2 && p.y > y - 74 && p.y < y + 14);
+    const { thrown } = player;
+    const near = this.pickups.find((p) => {
+      const half = p.image.displayWidth / 2;
+      if (thrown && Math.abs(p.x - thrown.x) < half + 12 && Math.abs(p.y - 8 - thrown.y) < 30) return true;
+      return Math.abs(p.x - x) < half && p.y > y - 74 && p.y < y + 14;
+    });
     if (near && player.alive) this.pickUp(near);
 
     this.lookAhead = Phaser.Math.Linear(this.lookAhead, LOOK_AHEAD * player.facing, 1 - Math.exp(-delta / 350));
@@ -144,7 +164,33 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   private restart(): void {
-    this.scene.restart();
+    this.scene.restart({});
+  }
+
+  /** Walking off the edge of the last page, or the first, goes to the next level or the one before. */
+  private turnPage(): void {
+    const { x, body } = this.player;
+    const way = x > level.width - 14 ? 1 : x < 14 ? -1 : 0;
+    if (way === 0 || !level.has(way) || !(way > 0 ? body.blocked.right : body.blocked.left)) return;
+    this.leaving = true;
+    this.scene.launch('turn', { way });
+  }
+
+  private breakBlocks(): void {
+    const { player } = this;
+    for (const strike of player.strikes) {
+      const hit = this.cracks.filter((crack) => crack.hit(strike));
+      if (!hit.length) continue;
+      this.freeze(35);
+      // It only carries him if it is still there.
+      if (strike.carries && strike.aim === 'down' && hit.some((crack) => !crack.gone)) player.bounce();
+    }
+    for (const { gone, col, row } of this.cracks) {
+      if (!gone) continue;
+      level.breakBlock(col, row);
+      this.solid.removeTileAt(col, row);
+    }
+    this.cracks = this.cracks.filter((crack) => !crack.gone);
   }
 
   /** The broken word can be found again where it was the first time. */
@@ -168,7 +214,9 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** The word jumps up and fades away. */
   private pickUp(pickup: Pickup): void {
     const { word, image } = pickup;
-    this.pickups = this.pickups.filter((p) => p !== pickup);
+    // The same word can wait in several places.
+    for (const other of this.pickups) if (other.word === word && other !== pickup) other.image.destroy();
+    this.pickups = this.pickups.filter((p) => p.word !== word);
     this.tweens.killTweensOf(image);
     this.tweens.add({
       targets: image,
@@ -183,6 +231,7 @@ export class GameScene extends Phaser.Scene implements Arena {
 
   private standOnPlatforms(actors: Actor[]): void {
     const solid = this.collisionLayer('#');
+    this.solid = solid;
     const rulers = this.collisionLayer('-');
     for (const actor of actors) {
       this.physics.add.collider(actor.box, solid);
@@ -193,7 +242,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   /** An invisible tile layer that only exists for the physics engine. */
-  private collisionLayer(kind: string): Phaser.Tilemaps.TilemapLayer {
+  private collisionLayer(kind: '#' | '-'): Phaser.Tilemaps.TilemapLayer {
     const map = this.make.tilemap({ data: gridOf(kind), tileWidth: TILE, tileHeight: TILE });
     if (!this.textures.exists('blank')) this.textures.createCanvas('blank', TILE, TILE);
     const tiles = map.addTilesetImage('blank', 'blank', TILE, TILE)!;
@@ -203,12 +252,4 @@ export class GameScene extends Phaser.Scene implements Arena {
     else layer.setCollision(0);
     return layer;
   }
-}
-
-/** Paper and platforms never move, so each page is drawn once into a single picture. */
-export function pageTexture(scene: Phaser.Scene, page: number): string {
-  return drawnTexture(scene, `page-${page}`, PAGE_W, WORLD_H, (pencil, ctx, rnd) => {
-    drawPaper(ctx, rnd);
-    drawTerrain(pencil, page);
-  });
 }
