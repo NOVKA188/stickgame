@@ -71,8 +71,6 @@ export class HudScene extends Phaser.Scene {
   private boss?: HealthWord;
   /** The paper the name of the boss is written on. */
   private bossSlip?: Phaser.GameObjects.Image;
-  private edges!: Phaser.GameObjects.Image;
-  private lastHealth = 0;
   /** How many words he carries, shown for a moment when that changes. */
   private count?: Phaser.GameObjects.Container;
   private counted = 0;
@@ -87,8 +85,6 @@ export class HudScene extends Phaser.Scene {
     this.equipped = [];
     this.boss = this.bossSlip = this.count = undefined;
     this.counted = words.count;
-    this.lastHealth = 0;
-    this.edges = this.add.image(0, 0, edgesTexture(this)).setOrigin(0).setScale(1 / RES).setAlpha(0);
     this.health = new HealthWord(this, HEALTH.word, 20, LINE);
     this.showHealth();
     this.showBoss();
@@ -109,15 +105,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private showHealth(): void {
-    const health = this.registry.get('health') as number;
-    this.health.show(health);
-    if (health < this.lastHealth) {
-      // The edges of the page are scribbled dark for a moment.
-      this.tweens.killTweensOf(this.edges);
-      this.edges.setAlpha(1);
-      this.tweens.add({ targets: this.edges, alpha: 0, duration: 420, ease: 'Quad.in' });
-    }
-    this.lastHealth = health;
+    this.health.show(this.registry.get('health') as number);
   }
 
   private showCount(): void {
@@ -207,20 +195,4 @@ function letterTexture(scene: Phaser.Scene, letter: string, index: number): stri
   return drawnTexture(scene, `letter:${letter}:${index}`, textWidth(letter, SIZE) + PAD * 2, SIZE * 1.4, (pencil) =>
     pencil.write(letter, PAD, SIZE, SIZE, { dark: 1.15 }),
   );
-}
-
-/** Scribbles all around the edge of the screen, for when he is hurt. */
-function edgesTexture(scene: Phaser.Scene): string {
-  return drawnTexture(scene, 'hurt-edges', VIEW_W, VIEW_H, (pencil, _ctx, rnd) => {
-    const side = (length: number, at: (along: number, deep: number) => { x: number; y: number }) => {
-      const points = Array.from({ length: Math.round(length / 9) }, (_, i) => at(i * 9, i % 2 ? 4 + rnd() * 12 : 30 + rnd() * 34));
-      pencil.stroke(points, { width: 3.4, dark: 0.85, wobble: 1.4, taper: false });
-      const again = points.map((_, i) => at(i * 9 + 5, i % 2 ? 0 : 18 + rnd() * 20));
-      pencil.stroke(again, { width: 3.4, dark: 0.95, wobble: 1.4, taper: false });
-    };
-    side(VIEW_W, (x, y) => ({ x, y }));
-    side(VIEW_W, (x, y) => ({ x, y: VIEW_H - y }));
-    side(VIEW_H, (y, x) => ({ x, y }));
-    side(VIEW_H, (y, x) => ({ x: VIEW_W - x, y }));
-  });
 }
