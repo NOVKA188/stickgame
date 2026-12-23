@@ -1,9 +1,14 @@
 import '@fontsource/caveat/latin-600.css';
 import Phaser from 'phaser';
 import { COLORS, MOVE, RES, VIEW_H, VIEW_W } from './config';
-import { GameScene } from './GameScene';
+import { BootScene } from './scenes/BootScene';
+import { EquipScene } from './scenes/EquipScene';
+import { GameScene } from './scenes/GameScene';
+import { HudScene } from './scenes/HudScene';
+import { MenuScene } from './scenes/MenuScene';
+import { words } from './words';
 
-// The notes are drawn into the paper once, so the handwriting font has to be ready first.
+// All text is drawn into pictures once, so the handwriting font has to be ready first.
 // If it fails to load, the game still starts with the browser's default font.
 await document.fonts.load('600 40px Caveat').catch(() => undefined);
 
@@ -23,8 +28,9 @@ const game = new Phaser.Game({
       debug: new URLSearchParams(location.search).has('debug'),
     },
   },
-  scene: GameScene,
+  // Later scenes are drawn on top of earlier ones.
+  scene: [BootScene, GameScene, HudScene, EquipScene, MenuScene],
 });
 
 // Lets you inspect the running game from the browser console while developing.
-if (import.meta.env.DEV) Object.assign(window, { game });
+if (import.meta.env.DEV) Object.assign(window, { game, words });

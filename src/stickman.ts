@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { COLORS, RES } from './config';
 import { curve, Pencil, seeded, type Pt } from './pencil';
+import { drawSword, type Blade } from './sword';
 
 /** Each animation frame is a square this big, with the feet at FEET_Y. */
 const CELL = 104;
@@ -23,6 +24,8 @@ interface Pose {
   /** Relative to the shoulders. */
   hands: [Pt, Pt];
   feet: [Pt, Pt];
+  /** Which way something in the near hand points, in degrees. 0 = forward, negative = up. */
+  grip: number;
 }
 
 interface Anim {
@@ -33,6 +36,15 @@ interface Anim {
 const wave = (i: number, n: number, phase = 0) => Math.sin(((i / n + phase) % 1) * Math.PI * 2);
 const frames = (n: number, pose: (i: number) => Pose) => Array.from({ length: n }, (_, i) => pose(i));
 
+/** Four drawings of a swing, from behind the head down to the front. */
+const swing = (feet: [Pt, Pt], hipY: number): Pose[] =>
+  [
+    { hand: { x: -10, y: -13 }, lean: -0.12, grip: -150 },
+    { hand: { x: 13, y: -16 }, lean: 0.12, grip: -70 },
+    { hand: { x: 22, y: 1 }, lean: 0.28, grip: 8 },
+    { hand: { x: 15, y: 13 }, lean: 0.3, grip: 48 },
+  ].map(({ hand, lean, grip }) => ({ hip: { x: 0, y: hipY }, lean, grip, hands: [{ x: -15, y: 9 }, hand], feet }));
+
 const ANIMS = {
   idle: {
     fps: 6,
@@ -41,6 +53,7 @@ const ANIMS = {
       lean: 0.02,
       hands: [{ x: -9, y: 20 + wave(i, 4) * 0.6 }, { x: 10, y: 20 + wave(i, 4) * 0.6 }],
       feet: [{ x: -8, y: 0 }, { x: 8, y: 0 }],
+      grip: -62 + wave(i, 4) * 2,
     })),
   },
   run: {
@@ -61,6 +74,7 @@ const ANIMS = {
         lean: 0.24,
         hands: [hand(0), hand(0.5)],
         feet: [foot(0.5), foot(0)],
+        grip: -38 + wave(i, 8, 0.25) * 9,
       };
     }),
   },
@@ -71,6 +85,7 @@ const ANIMS = {
       lean: 0.1,
       hands: [{ x: -20, y: 3 - i }, { x: 21, y: -7 + i }],
       feet: [{ x: -9, y: -2 + i }, { x: 9, y: -14 }],
+      grip: -35,
     })),
   },
   fall: {
@@ -80,6 +95,7 @@ const ANIMS = {
       lean: -0.05,
       hands: [{ x: -21, y: -2 - i * 5 }, { x: 21, y: -7 + i * 5 }],
       feet: [{ x: -11, y: -5 + i * 2 }, { x: 11, y: -3 - i * 2 }],
+      grip: -55,
     })),
   },
   land: {
@@ -89,6 +105,7 @@ const ANIMS = {
       lean: 0.35,
       hands: [{ x: -17, y: 9 }, { x: 17, y: 11 }],
       feet: [{ x: -11, y: 0 }, { x: 10, y: 0 }],
+      grip: -25,
     })),
   },
   // Turning around: already facing the new way, feet still sliding the old way behind him.
@@ -99,8 +116,22 @@ const ANIMS = {
       lean: 0.3,
       hands: [{ x: -14, y: 6 }, { x: 16, y: 4 + i }],
       feet: [{ x: -16, y: 0 }, { x: -2, y: 0 }],
+      grip: -48,
     })),
   },
+  // Leaning back with one leg stretched out, and whatever he holds pointing ahead over his legs.
+  slide: {
+    fps: 12,
+    frames: frames(2, (i) => ({
+      hip: { x: -5, y: -7 },
+      lean: -1.0,
+      hands: [{ x: -11, y: 14 - i }, { x: 21, y: -8 + i * 0.6 }],
+      feet: [{ x: 11, y: 0 }, { x: 24, y: -1 - i }],
+      grip: -4,
+    })),
+  },
+  swing: { fps: 16, frames: swing([{ x: -13, y: 0 }, { x: 14, y: 0 }], -25) },
+  airSwing: { fps: 16, frames: swing([{ x: -9, y: -2 }, { x: 9, y: -14 }], -28) },
 } satisfies Record<string, Anim>;
 
 export type StickAnim = keyof typeof ANIMS;
@@ -110,8 +141,12 @@ export const STICKMAN_KEY = 'stickman';
 /** Sprite origin that puts the feet on the sprite's position. */
 export const STICKMAN_ORIGIN = { x: 0.5, y: FEET_Y / CELL };
 
+/** Where the near hand is in each frame, measured from the feet, and where it points. */
+export const GRIPS: { x: number; y: number; angle: number }[] = [];
+
 /** Draws every frame with the pencil and registers the animations. */
 export function createStickman(scene: Phaser.Scene): void {
+  if (scene.textures.exists(STICKMAN_KEY)) return;
   const total = NAMES.reduce((sum, name) => sum + ANIMS[name].frames.length, 0);
   const rows = Math.ceil(total / SHEET_COLS);
   const size = CELL * RES;
@@ -127,6 +162,7 @@ export function createStickman(scene: Phaser.Scene): void {
       // A new seed per frame redraws the lines slightly differently, so he shimmers like a flipbook.
       drawPose(ctx, pose, seeded(100 + index));
       texture.add(index, 0, x, y, size, size);
+      GRIPS[index] = { ...nearHand(pose), angle: pose.grip };
       return { key: STICKMAN_KEY, frame: index++ };
     });
     scene.anims.create({ key: name, frames: keys, frameRate: ANIMS[name].fps, repeat: -1 });
@@ -135,40 +171,60 @@ export function createStickman(scene: Phaser.Scene): void {
   texture.refresh();
 }
 
-function drawPose(ctx: CanvasRenderingContext2D, pose: Pose, rnd: () => number): void {
+const upwards = (pose: Pose): Pt => ({ x: Math.sin(pose.lean), y: -Math.cos(pose.lean) });
+
+function shoulderOf(pose: Pose): Pt {
+  const up = upwards(pose);
+  return { x: pose.hip.x + up.x * (TORSO - 3), y: pose.hip.y + up.y * (TORSO - 3) };
+}
+
+function nearHand(pose: Pose): Pt {
+  const shoulder = shoulderOf(pose);
+  return { x: shoulder.x + pose.hands[1].x, y: shoulder.y + pose.hands[1].y };
+}
+
+/** Draws one pose with the feet at 0,0. `scale` makes him bigger without making the pencil grain bigger. */
+function drawPose(ctx: CanvasRenderingContext2D, pose: Pose, rnd: () => number, scale = 1): void {
   const pencil = new Pencil(ctx, rnd);
-  const up = { x: Math.sin(pose.lean), y: -Math.cos(pose.lean) };
+  const big = (p: Pt): Pt => ({ x: p.x * scale, y: p.y * scale });
+  const thick = scale === 1 ? 1 : scale * 0.72;
+  const up = upwards(pose);
   const along = (d: number): Pt => ({ x: pose.hip.x + up.x * d, y: pose.hip.y + up.y * d });
-  const shoulder = along(TORSO - 3);
-  const neck = along(TORSO);
-  const head = along(TORSO + HEAD - 1);
+  const shoulder = shoulderOf(pose);
+  const head = big(along(TORSO + HEAD - 1));
 
   const limb = (from: Pt, to: Pt, bone: number, bend: number, dark: number) =>
-    pencil.stroke(curve([from, joint(from, to, bone, bend), to], 6), { width: 2.7, dark, wobble: 0.5 });
+    pencil.stroke(curve([from, joint(from, to, bone, bend), to].map(big), 6), { width: 2.8 * thick, dark, wobble: 0.5 });
   const arm = (i: 0 | 1, dark: number) =>
     limb(shoulder, { x: shoulder.x + pose.hands[i].x, y: shoulder.y + pose.hands[i].y }, ARM, 1, dark);
   const leg = (i: 0 | 1, dark: number) => limb(pose.hip, pose.feet[i], LEG, -1, dark);
 
-  // Pressed much harder than the platforms, so he stands out. The far arm and leg are lighter.
-  arm(0, 1.3);
-  leg(0, 1.3);
-  pencil.sketchLine(pose.hip, neck, { width: 2.6, dark: 1.8, wobble: 0.4 });
-  leg(1, 2.2);
-  arm(1, 2.2);
+  // Pressed much harder than the platforms, so he stands out. The far arm and leg are a bit lighter.
+  arm(0, 1.5);
+  leg(0, 1.5);
+  pencil.sketchLine(big(pose.hip), big(along(TORSO)), { width: 2.7 * thick, dark: 2.2, wobble: 0.4 });
+  leg(1, 2.4);
+  arm(1, 2.4);
 
   ctx.fillStyle = COLORS.paper;
   ctx.beginPath();
-  ctx.arc(head.x, head.y, HEAD, 0, Math.PI * 2);
+  ctx.arc(head.x, head.y, HEAD * scale, 0, Math.PI * 2);
   ctx.fill();
-  pencil.loop(head.x, head.y, HEAD, { width: 2.5, dark: 1.9 });
-  for (const x of [2.2, 6.6]) {
-    pencil.stroke([{ x: head.x + x, y: head.y - 3 }, { x: head.x + x, y: head.y + 1.2 }], {
-      width: 2,
-      dark: 2.6,
-      wobble: 0,
-      taper: false,
-    });
-  }
+  pencil.loop(head.x, head.y, HEAD * scale, { width: 2.7 * thick, dark: 2.2 });
+}
+
+export const RUN_FRAMES = ANIMS.run.frames.length;
+
+/** One frame of the run, drawn big and holding a sword, for the main menu. */
+export function drawBigRunner(ctx: CanvasRenderingContext2D, frame: number, scale: number, blade: Blade): void {
+  const pose = ANIMS.run.frames[frame];
+  const hand = nearHand(pose);
+  ctx.save();
+  ctx.translate(hand.x * scale, hand.y * scale);
+  ctx.rotate((pose.grip * Math.PI) / 180);
+  drawSword(new Pencil(ctx, seeded(300 + frame)), blade);
+  ctx.restore();
+  drawPose(ctx, pose, seeded(200 + frame), scale);
 }
 
 /** Where the elbow or knee goes, for two bones of equal length between two points. */

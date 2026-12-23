@@ -9,10 +9,15 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfc6b4; }
       #game { width: 100%; height: 100%; }
       canvas { display: block; }
+      #loading {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        background: #fbf7ec; color: #18181e; font: 600 32px Caveat, cursive;
+      }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <div id="loading">sharpening the pencil...</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

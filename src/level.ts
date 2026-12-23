@@ -9,8 +9,10 @@ import { TILE } from './config';
  *      at the last one you passed.
  *   .  empty paper
  *
+ * Any other letter is a word to pick up. words.ts says which letter is which word.
+ *
  * All rows must have the same length. A page is 32 letters wide.
- * A full jump clears a step of 3 tiles, or a gap of about 5.
+ * A full jump clears a step of 3 tiles, or a gap of about 5. Sliding fits under a ceiling 1 tile high.
  */
 const MAP = [
   '................................................................................................',
@@ -23,23 +25,21 @@ const MAP = [
   '................................................................................................',
   '................................................................................................',
   '................................................................................................',
-  '................................................................................................',
+  '.................................................................................q..............',
   '................................................................................----............',
-  '..........................................................###...................................',
+  '........................b.................................###...................................',
   '......................-----...............................###..............---..................',
   '.....................................................----.###...########........................',
   '................----......................................###...########........................',
   '..............................P.............##............###...########........###.............',
   '.....................----..########.........##.......----.###...########......#####......P......',
-  '...........###.............########....##...##............###...............#######....#########',
-  '....P......###.............########....##...##.....P......###.....P.......#########....#########',
+  '...........###.............########....##...##............###...########....#######....#########',
+  '....P...s..###.............########....##...##.....P......###Pl..........P#########....#########',
   '#################...###############....##...##...##################################....#########',
   '#################...###############....##...##...##################################....#########',
   '#################...###############....##...##...##################################....#########',
   '#################...###############....##...##...##################################....#########',
 ];
-
-export type Cell = '#' | '-' | 'P' | '.';
 
 export const COLS = MAP[0].length;
 export const ROWS = MAP.length;
@@ -51,18 +51,23 @@ MAP.forEach((row, r) => {
 });
 
 /** What is at this column and row. Outside the map counts as empty. */
-export function cellAt(col: number, row: number): Cell {
-  return (MAP[row]?.[col] ?? '.') as Cell;
+export function cellAt(col: number, row: number): string {
+  return MAP[row]?.[col] ?? '.';
 }
 
 /** Tile grid for the physics engine: 0 where the map has `kind`, -1 elsewhere. */
-export function gridOf(kind: Cell): number[][] {
+export function gridOf(kind: string): number[][] {
   return MAP.map((row) => [...row].map((cell) => (cell === kind ? 0 : -1)));
 }
 
-/** Respawn points from left to right, as the world position of the feet. */
-export const RESPAWNS = MAP.flatMap((row, r) =>
-  [...row].flatMap((cell, c) => (cell === 'P' ? [{ x: (c + 0.5) * TILE, y: (r + 1) * TILE }] : [])),
-).sort((a, b) => a.x - b.x);
+/** Every place in the map with this letter, as the middle of the tile's bottom edge. */
+export function placesOf(letter: string): { x: number; y: number }[] {
+  return MAP.flatMap((row, r) =>
+    [...row].flatMap((cell, c) => (cell === letter ? [{ x: (c + 0.5) * TILE, y: (r + 1) * TILE }] : [])),
+  );
+}
+
+/** Respawn points from left to right. */
+export const RESPAWNS = placesOf('P').sort((a, b) => a.x - b.x);
 
 if (RESPAWNS.length === 0) throw new Error('The level needs at least one P');

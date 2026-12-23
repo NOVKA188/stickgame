@@ -1,9 +1,9 @@
 /** One notebook line = one tile. Platform tops always sit on a ruled line. */
 export const TILE = 40;
 
-/** How much of the world the camera shows, in world pixels. */
-export const VIEW_W = 1280;
-export const VIEW_H = 720;
+/** How much of the world the camera shows, in world pixels. Smaller numbers zoom in. */
+export const VIEW_W = 800;
+export const VIEW_H = 450;
 
 /** The world is a row of notebook pages, each this many tiles wide. */
 export const PAGE_COLS = 32;
@@ -39,19 +39,41 @@ export const MOVE = {
   dropTime: 0.16,
 };
 
+/** The "slide" verb. The adverb "quickly" multiplies its speed. */
+export const SLIDE = {
+  speed: 430,
+  quickly: 1.6,
+  time: 0.45,
+  /** Speed when he has to keep going because the ceiling is too low to stand up. */
+  underCeiling: 230,
+  rest: 0.12,
+};
+
+/** The "sword" noun. */
+export const SWORD = {
+  swingTime: 0.26,
+  /** Blade length and width, plain and with the adjective "BIG". */
+  plain: { length: 34, width: 6 },
+  big: { length: 66, width: 13 },
+};
+
 export const COLORS = {
   paper: '#fbf7ec',
   ruledLine: '#a8c3e2',
   marginLine: '#e59a9a',
+  desk: '#cfc6b4',
   /** Graphite, as "r,g,b". */
-  pencil: '52,52,62',
+  pencil: '24,24,30',
 };
+
+/** How hard every pencil line is pressed. 1 = normal, higher = darker. */
+export const PENCIL_DARKNESS = 1.5;
 
 /**
  * Texture and canvas pixels per world pixel, picked once from the window size so that
- * pencil lines stay sharp on big or high-density screens.
+ * pencil lines stay sharp on big or high-density screens. Always a multiple of 0.5.
  */
 export const RES = (() => {
   const fit = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H) * window.devicePixelRatio;
-  return fit <= 1 ? 1 : fit <= 1.5 ? 1.5 : 2;
+  return Math.min(2.5, Math.max(1, Math.ceil(fit * 2) / 2));
 })();

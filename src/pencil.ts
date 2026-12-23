@@ -1,4 +1,4 @@
-import { COLORS } from './config';
+import { COLORS, PENCIL_DARKNESS, RES } from './config';
 
 export interface Pt {
   x: number;
@@ -44,7 +44,8 @@ export class Pencil {
 
   /** One stroke along a list of points. */
   stroke(points: Pt[], options: StrokeOptions = {}): void {
-    const { width = 2, dark = 0.8, wobble = 1, taper = true, fade } = options;
+    const { width = 2, wobble = 1, taper = true, fade } = options;
+    const dark = (options.dark ?? 0.8) * PENCIL_DARKNESS;
     const { ctx, rnd } = this;
 
     let total = 0;
@@ -56,7 +57,7 @@ export class Pencil {
     const waveB = 17 + rnd() * 14;
     const phaseA = rnd() * 6.28;
     const phaseB = rnd() * 6.28;
-    const specks = Math.max(2, Math.round(width * 1.5));
+    const specks = Math.max(2, Math.round(width * 1.7));
     const taperLength = Math.min(9, total * 0.3);
 
     ctx.fillStyle = `rgb(${COLORS.pencil})`;
@@ -84,9 +85,9 @@ export class Pencil {
           const across = (rnd() + rnd() - 1) * width * 0.62;
           const x = cx - uy * across + (rnd() - 0.5) * 0.7;
           const y = cy + ux * across + (rnd() - 0.5) * 0.7;
-          const alpha = pressure * (0.75 - 0.6 * tooth(x, y));
+          const alpha = pressure * (0.8 - 0.55 * tooth(x, y));
           if (alpha <= 0.02) continue;
-          const size = 0.6 + rnd() * 0.6;
+          const size = 0.55 + rnd() * 0.55;
           ctx.globalAlpha = Math.min(1, alpha);
           ctx.fillRect(x - size / 2, y - size / 2, size, size);
         }
@@ -130,31 +131,154 @@ export class Pencil {
     this.stroke(points, { wobble: 0.6, ...options });
   }
 
+  fillShape(points: Pt[]): void {
+    this.ctx.fillStyle = COLORS.paper;
+    this.ctx.beginPath();
+    points.forEach((p) => this.ctx.lineTo(p.x, p.y));
+    this.ctx.fill();
+  }
+
   /** Covers the ruled lines, so a drawn object looks like it sits on top of them. */
   fillPaper(x: number, y: number, width: number, height: number): void {
     this.ctx.fillStyle = COLORS.paper;
     this.ctx.fillRect(x, y, width, height);
   }
 
-  /** Handwriting, rubbed by the paper tooth so it matches the drawn lines. */
-  write(text: string, x: number, y: number, size: number, dark = 0.8, tilt = 0): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(tilt);
-    ctx.font = `600 ${size}px Caveat`;
-    const width = ctx.measureText(text).width;
-    ctx.fillStyle = `rgba(${COLORS.pencil},${dark})`;
-    ctx.fillText(text, 0, 0);
-    // Flecks of bare paper inside the letters.
-    ctx.fillStyle = COLORS.paper;
-    const flecks = width * size * 0.09;
-    for (let i = 0; i < flecks; i++) {
-      ctx.globalAlpha = 0.25 + this.rnd() * 0.4;
-      ctx.fillRect(this.rnd() * width, -size * 0.75 + this.rnd() * size, 0.9, 0.9);
+  /** An uneven oval around something, the way you circle an answer. */
+  circleAround(x: number, y: number, width: number, height: number, options: StrokeOptions = {}): void {
+    const start = -2.6;
+    const points: Pt[] = [];
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60;
+      const angle = start + t * Math.PI * 2.25;
+      const grow = 0.96 + t * 0.07;
+      points.push({
+        x: x + width / 2 + (Math.cos(angle) * width * grow) / 2,
+        y: y + height / 2 + (Math.sin(angle) * height * grow) / 2,
+      });
     }
+    this.stroke(points, { width: 2, dark: 0.8, wobble: 1.2, ...options });
+  }
+
+  /** A box with corners that do not quite meet. */
+  box(x: number, y: number, width: number, height: number, options: StrokeOptions = {}): void {
+    const right = x + width;
+    const bottom = y + height;
+    this.sketchLine({ x, y }, { x: right, y }, options);
+    this.sketchLine({ x: right, y }, { x: right, y: bottom }, options);
+    this.sketchLine({ x: right, y: bottom }, { x, y: bottom }, options);
+    this.sketchLine({ x, y: bottom }, { x, y }, options);
+  }
+
+  arrow(points: Pt[], options: StrokeOptions = {}): void {
+    this.stroke(points, options);
+    const tip = points[points.length - 1];
+    const from = points[points.length - 2];
+    const angle = Math.atan2(tip.y - from.y, tip.x - from.x);
+    for (const side of [2.6, -2.6]) {
+      this.stroke([tip, { x: tip.x + Math.cos(angle + side) * 9, y: tip.y + Math.sin(angle + side) * 9 }], options);
+    }
+  }
+
+  /** One swipe of a highlighter pen. */
+  highlight(x: number, y: number, width: number, height: number, color: string): void {
+    const { ctx, rnd } = this;
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x + rnd() * 4, y + rnd() * 3);
+    ctx.lineTo(x + width - rnd() * 3, y - rnd() * 2);
+    ctx.lineTo(x + width + rnd() * 3, y + height - rnd() * 3);
+    ctx.lineTo(x - rnd() * 3, y + height + rnd() * 2);
+    ctx.fill();
     ctx.restore();
   }
+
+  /** Handwriting. `y` is the line the letters stand on. */
+  write(text: string, x: number, y: number, size: number, options: { dark?: number; tilt?: number; align?: 'left' | 'center' } = {}): void {
+    const { ctx, rnd } = this;
+    const { dark = 0.95, tilt = 0, align = 'left' } = options;
+    const width = textWidth(text, size);
+
+    // Written on a scrap first, so the bare flecks of paper only end up inside the letters.
+    const pad = size * 0.4;
+    const scrap = document.createElement('canvas');
+    scrap.width = Math.ceil((width + pad * 2) * RES);
+    scrap.height = Math.ceil(size * 1.7 * RES);
+    const s = scrap.getContext('2d')!;
+    s.scale(RES, RES);
+    s.font = font(size);
+    s.fillStyle = `rgba(${COLORS.pencil},${dark})`;
+    s.fillText(text, pad, size * 1.1);
+    s.globalCompositeOperation = 'destination-out';
+    const flecks = width * size * 0.1;
+    for (let i = 0; i < flecks; i++) {
+      s.globalAlpha = 0.15 + rnd() * 0.35;
+      s.fillRect(pad + rnd() * width, size * 0.2 + rnd() * size * 1.2, 0.8, 0.8);
+    }
+
+    ctx.save();
+    ctx.translate(align === 'center' ? x - width / 2 : x, y);
+    ctx.rotate(tilt);
+    ctx.drawImage(scrap, -pad, -size * 1.1, scrap.width / RES, scrap.height / RES);
+    ctx.restore();
+  }
+
+  /** Handwriting with a highlighter swipe behind it. Returns where the swipe ends. */
+  mark(text: string, x: number, y: number, size: number, color: string): number {
+    const width = textWidth(text, size);
+    this.highlight(x - size * 0.2, y - size * 0.74, width + size * 0.4, size * 0.98, color);
+    this.write(text, x, y, size);
+    return x + width + size * 0.2;
+  }
+
+  /** Big letters gone over many times until they are bold. Knows the letters in LETTERS only. */
+  lettering(text: string, x: number, y: number, height: number, gap: number): number {
+    for (const letter of text) {
+      const glyph = LETTERS[letter];
+      if (!glyph) throw new Error(`No big letter for "${letter}"`);
+      const width = glyph.width * height;
+      for (const path of glyph.paths) {
+        const points = path.map(([px, py]) => ({ x: x + px * width, y: y + py * height }));
+        const smooth = glyph.round ? curve(points, 10) : points;
+        for (let pass = 0; pass < 8; pass++) {
+          const dx = (this.rnd() - 0.5) * height * 0.13;
+          const dy = (this.rnd() - 0.5) * height * 0.1;
+          this.stroke(smooth.map((p) => ({ x: p.x + dx, y: p.y + dy })), { width: 2.6, dark: 0.85, wobble: 1.4 });
+        }
+      }
+      x += width + gap;
+    }
+    return x - gap;
+  }
+}
+
+interface Letter {
+  width: number;
+  round?: boolean;
+  paths: [number, number][][];
+}
+
+/** The strokes of each big letter, in a box from 0 to 1. */
+const LETTERS: Record<string, Letter> = {
+  S: { width: 0.58, round: true, paths: [[[0.92, 0.14], [0.5, 0], [0.1, 0.22], [0.5, 0.5], [0.9, 0.77], [0.5, 1], [0.06, 0.86]]] },
+  T: { width: 0.62, paths: [[[0, 0], [1, 0]], [[0.5, 0], [0.5, 1]]] },
+  I: { width: 0.16, paths: [[[0.5, 0], [0.5, 1]]] },
+  C: { width: 0.62, round: true, paths: [[[0.94, 0.15], [0.52, 0], [0.05, 0.5], [0.52, 1], [0.94, 0.85]]] },
+  K: { width: 0.6, paths: [[[0.08, 0], [0.08, 1]], [[0.9, 0], [0.08, 0.58]], [[0.36, 0.4], [0.94, 1]]] },
+  G: { width: 0.66, round: true, paths: [[[0.92, 0.15], [0.52, 0], [0.05, 0.5], [0.52, 1], [0.93, 0.82]], [[0.93, 0.84], [0.93, 0.54], [0.56, 0.54]]] },
+  A: { width: 0.68, paths: [[[0, 1], [0.5, 0], [1, 1]], [[0.2, 0.66], [0.8, 0.66]]] },
+  M: { width: 0.78, paths: [[[0, 1], [0.08, 0], [0.5, 0.66], [0.92, 0], [1, 1]]] },
+  E: { width: 0.52, paths: [[[0.95, 0], [0.06, 0], [0.06, 1], [0.95, 1]], [[0.06, 0.5], [0.78, 0.5]]] },
+};
+
+const font = (size: number) => `600 ${size}px Caveat`;
+const ruler = document.createElement('canvas').getContext('2d')!;
+
+export function textWidth(text: string, size: number): number {
+  ruler.font = font(size);
+  return ruler.measureText(text).width;
 }
 
 /** Smooth curve through all the given points. */
