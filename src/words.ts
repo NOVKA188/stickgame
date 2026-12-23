@@ -33,7 +33,7 @@ export const WORDS: Word[] = [
   { id: 'slingshot', text: 'slingshot', type: 'noun', about: 'Three paper balls at the cursor. Best from close up.' },
   { id: 'yoyo', text: 'yo-yo', type: 'noun', about: 'Hold the left button, and it spins at the cursor.' },
   { id: 'pencil', text: 'pencil', type: 'noun', about: 'Draws a line at the cursor that you can stand on.' },
-  { id: 'big', text: 'BIG', type: 'adjective', about: 'Your noun reaches further and hits harder.' },
+  { id: 'big', text: 'BIG', type: 'adjective', about: 'Your noun reaches further and hits harder, but it is slower.' },
   { id: 'light', text: 'light', type: 'adjective', about: 'Your noun is much quicker.' },
   { id: 'bouncy', text: 'bouncy', type: 'adjective', about: 'Strike down to bounce very high, even off the ground.' },
   { id: 'sticky', text: 'sticky', type: 'adjective', about: 'Enemies you hit are stuck for a moment.' },

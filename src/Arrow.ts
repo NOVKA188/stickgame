@@ -104,8 +104,8 @@ export class Arrow implements Flying {
     spark(this.scene, this.x, this.y, this.kind.ball ? 0.3 : 0.5);
     if (axis === 'x') this.vx *= -1;
     else this.vy *= -1;
-    // It can hit the same enemy again.
-    this.swing = newSwing();
+    // An arrow can hit the same enemy again. Paper balls are three at once, that is enough.
+    if (!this.kind.ball) this.swing = newSwing();
   }
 
   /** It sticks in the wall and trembles, then it fades. */

@@ -208,7 +208,7 @@ export abstract class Mob extends Actor {
     this.feel(strike, away, hurt);
     if (sticky && this.state !== 'thrown') this.stick(ADJECTIVES.stickyTime);
     if (hurt && burning && !this.gone) this.burn();
-    if (hurt && hungry) this.arena.player.feed(Math.min(strike.damage, Math.max(1, before)));
+    if (hurt && hungry) this.arena.player.feed(Math.min(strike.damage, Math.max(1, before)) * (isBoss(this.kind.id) ? ADJECTIVES.bossFood : 1));
   }
 
   /** A double noun hits it again, wherever it is by now. */
@@ -327,7 +327,9 @@ export abstract class Mob extends Actor {
 
   /** It hits him, or something it shot does. What it wears makes that worse. */
   strikeHim(player: Player, from: Pt): ReturnType<Player['takeHit']> {
-    const result = player.takeHit(from, this.wears('dangerously') ? WORN.letters : 1);
+    // Only walking into its spikes is not as bad as its attack.
+    const spikes = this.state !== 'attack' && this.touches(player.body.x, player.body.y, player.body.right, player.body.bottom);
+    const result = player.takeHit(from, this.wears('dangerously') && !spikes ? WORN.letters : 1);
     if (result === 'hurt' && this.wears('sticky')) player.stick(WORN.stickyTime);
     if (result === 'hurt' && this.wears('hungry')) {
       this.health += WORN.feeds;

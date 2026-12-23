@@ -136,6 +136,8 @@ export class Player extends Actor {
   /** Arrows, and the bomb. */
   private flying: Flying[] = [];
   private bomb?: Bomb;
+  /** Seconds until he has the next bomb, or new paper balls. */
+  private rest = { bomb: 0, slingshot: 0 };
   private yoyo?: YoYo;
   /** What he drew with the pencil, and how often he can do that before he lands on the page. */
   private lines: DrawnLine[] = [];
@@ -570,7 +572,8 @@ export class Player extends Actor {
     this.blocked -= dt;
     this.lock -= dt;
     this.wallHit -= dt;
-    this.strikeBuffer -= dt;
+    // A click while he gets a new bomb or new paper balls counts as soon as he has them.
+    if (this.strikeBuffer <= 0 || !this.reloading) this.strikeBuffer -= dt;
     this.knocked -= dt;
     this.safe -= dt;
     this.stuck -= dt;
@@ -725,7 +728,12 @@ export class Player extends Actor {
     }
     for (const thing of this.flying) thing.step(dt);
     this.flying = this.flying.filter((thing) => !thing.gone);
-    if (this.bomb?.gone) this.bomb = undefined;
+    this.rest.bomb -= dt;
+    this.rest.slingshot -= dt;
+    if (this.bomb?.gone) {
+      this.bomb = undefined;
+      this.rest.bomb = BOMB.rest * this.haste;
+    }
     if (this.yoyo?.gone) this.yoyo = undefined;
     for (const line of this.lines) line.step(dt);
     this.lines = this.lines.filter((line) => !line.gone);
@@ -1342,12 +1350,13 @@ export class Player extends Actor {
   private useNoun(): void {
     const noun = this.noun();
     if (!noun || !this.inHand || this.swinging > 0 || this.low || this.erased || this.spinning > 0 || !this.inControl()) return;
-    if (this.parrying > 0 || this.parryRest > 0) return;
+    if (this.parrying > 0 || this.parryRest > 0 || this.reloading) return;
     this.strikeBuffer = 0;
-    this.swinging = this.swingTime = NOUNS[noun].time * (words.has('light') ? ADJECTIVES.lightTime : 1);
+    this.swinging = this.swingTime = NOUNS[noun].time * this.haste;
     this.swing = newSwing();
     this.swung = this.mark = 0;
     this.released = !this.aims;
+    if (noun === 'slingshot') this.rest.slingshot = this.swingTime + BALL.rest * this.haste;
     if (this.released) {
       const aim = this.aim();
       this.strikeAim = aim === 'down' && this.grounded ? 'side' : aim;
@@ -1387,11 +1396,22 @@ export class Player extends Actor {
   /** Whether his noun is not on its way somewhere. He can use another one meanwhile. */
   get inHand(): boolean {
     const noun = this.noun();
-    return !(noun === 'boomerang' ? this.thrown : noun === 'bomb' ? this.bomb : noun === 'yoyo' ? this.yoyo : undefined);
+    return !(noun === 'boomerang' ? this.thrown : noun === 'bomb' ? this.bomb || this.reloading : noun === 'yoyo' ? this.yoyo : undefined);
+  }
+
+  /** He needs a moment for the next bomb, or for new paper balls. */
+  private get reloading(): boolean {
+    const noun = this.noun();
+    return (noun === 'bomb' || noun === 'slingshot') && this.rest[noun] > 0;
   }
 
   private size(noun: NounId): NounSize {
     return words.has('big') ? NOUNS[noun].big : NOUNS[noun].plain;
+  }
+
+  /** How long his noun takes for everything, from the adjective. 1 = normal. */
+  private get haste(): number {
+    return words.has('light') ? ADJECTIVES.lightTime : words.has('big') ? ADJECTIVES.bigTime : 1;
   }
 
   private push(noun: NounId): number {

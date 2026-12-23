@@ -28,10 +28,10 @@ export const MOBS: MobKind[] = [
   { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46, wears: ['big', 'light', 'sticky', 'double', 'hungry', 'quickly', 'dangerously', 'forever', 'safely'], drops: [{ word: 'vanish', chance: 0.4 }, { word: 'yoyo', chance: 0.25 }] },
   { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22, wears: ['quickly', 'sticky', 'dangerously', 'safely'], drops: [{ word: 'spear', chance: 0.35 }, { word: 'dagger', chance: 0.2 }] },
   { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66, wears: ['light', 'quickly', 'sticky', 'hungry', 'dangerously', 'forever', 'safely'], drops: [{ word: 'spin', chance: 0.45 }, { word: 'scythe', chance: 0.25 }] },
-  { id: 'stapler', name: 'stapler', letter: 'K', health: 98, width: 130, height: 60 },
-  { id: 'calculator', name: 'calculator', letter: 'U', health: 170, width: 80, height: 122 },
-  { id: 'scissors', name: 'scissors', letter: 'X', health: 135, width: 54, height: 116 },
-  { id: 'metronome', name: 'metronome', letter: 'M', health: 155, width: 76, height: 120 },
+  { id: 'stapler', name: 'stapler', letter: 'K', health: 80, width: 130, height: 60 },
+  { id: 'calculator', name: 'calculator', letter: 'U', health: 120, width: 80, height: 122 },
+  { id: 'scissors', name: 'scissors', letter: 'X', health: 128, width: 54, height: 116 },
+  { id: 'metronome', name: 'metronome', letter: 'M', health: 122, width: 76, height: 120 },
 ];
 
 const BOSSES: readonly MobId[] = ['stapler', 'calculator', 'scissors', 'metronome'] satisfies BossId[];

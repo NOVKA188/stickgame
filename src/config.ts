@@ -132,10 +132,10 @@ export const VANISH = {
 export const SPIN = {
   time: 0.5,
   /** A new hit this often. */
-  beat: 0.25,
+  beat: 0.2,
   /** "quickly": how much faster he moves, and how often it hits. */
   quickly: 1.6,
-  quickBeat: 0.17,
+  quickBeat: 0.14,
   /** How far it reaches with nothing in his hand. */
   reach: 20,
   /** He falls this slowly while he spins. "upwards" lifts him this fast instead. */
@@ -176,19 +176,19 @@ export interface NounKind {
 /** The nouns he can hold, plain and with the adjective "BIG". */
 export const NOUNS = {
   sword: { time: 0.26, hits: [0.2, 0.85], push: 1, plain: { length: 34, width: 6, damage: 1 }, big: { length: 66, width: 13, damage: 2 } },
-  hammer: { time: 0.5, hits: [0.4, 0.85], push: 1.7, plain: { length: 42, width: 17, damage: 2 }, big: { length: 64, width: 27, damage: 3 } },
+  hammer: { time: 0.5, hits: [0.4, 0.85], push: 1.7, plain: { length: 42, width: 17, damage: 2 }, big: { length: 64, width: 27, damage: 4 } },
   boomerang: { time: 0.2, hits: [0.3, 0.7], push: 0.8, plain: { length: 27, width: 8, damage: 1 }, big: { length: 44, width: 13, damage: 2 } },
   umbrella: { time: 0.28, hits: [0.2, 0.85], push: 1.3, plain: { length: 40, width: 9, damage: 1 }, big: { length: 62, width: 13, damage: 2 } },
-  spear: { time: 0.34, hits: [0.22, 0.75], push: 1.1, shape: 'line', plain: { length: 72, width: 7, damage: 1 }, big: { length: 104, width: 12, damage: 2 } },
-  bow: { time: 0.42, hits: [0.3, 0.7], push: 0.6, plain: { length: 20, width: 40, damage: 1 }, big: { length: 27, width: 58, damage: 2 } },
-  bomb: { time: 0.24, hits: [0.3, 0.7], push: 1.8, plain: { length: 21, width: 20, damage: 3 }, big: { length: 31, width: 30, damage: 4 } },
-  dagger: { time: 0.2, hits: [0.2, 0.85], push: 0.6, plain: { length: 23, width: 5, damage: 1 }, big: { length: 46, width: 10, damage: 2 } },
-  scythe: { time: 0.54, hits: [0.28, 0.75], push: 1.2, shape: 'round', plain: { length: 52, width: 7, damage: 2 }, big: { length: 76, width: 11, damage: 3 } },
-  whip: { time: 0.42, hits: [0.42, 0.72], push: 0.9, shape: 'line', plain: { length: 108, width: 4, damage: 1 }, big: { length: 150, width: 7, damage: 2 } },
-  shield: { time: 0.36, hits: [0.2, 0.75], push: 2, plain: { length: 24, width: 46, damage: 1 }, big: { length: 34, width: 64, damage: 2 } },
-  slingshot: { time: 0.54, hits: [0.3, 0.7], push: 0.5, plain: { length: 15, width: 22, damage: 1 }, big: { length: 21, width: 32, damage: 2 } },
+  spear: { time: 0.3, hits: [0.22, 0.75], push: 1.1, shape: 'line', plain: { length: 72, width: 7, damage: 1 }, big: { length: 104, width: 12, damage: 2 } },
+  bow: { time: 0.38, hits: [0.3, 0.7], push: 0.6, plain: { length: 20, width: 40, damage: 1 }, big: { length: 27, width: 58, damage: 2 } },
+  bomb: { time: 0.24, hits: [0.3, 0.7], push: 1.8, plain: { length: 21, width: 20, damage: 3 }, big: { length: 31, width: 30, damage: 5 } },
+  dagger: { time: 0.22, hits: [0.2, 0.85], push: 0.6, plain: { length: 23, width: 5, damage: 1 }, big: { length: 46, width: 10, damage: 2 } },
+  scythe: { time: 0.58, hits: [0.28, 0.75], push: 1.2, shape: 'round', plain: { length: 52, width: 7, damage: 2 }, big: { length: 76, width: 11, damage: 4 } },
+  whip: { time: 0.32, hits: [0.42, 0.72], push: 0.9, shape: 'line', plain: { length: 108, width: 4, damage: 1 }, big: { length: 150, width: 7, damage: 2 } },
+  shield: { time: 0.32, hits: [0.2, 0.75], push: 2, plain: { length: 24, width: 46, damage: 1 }, big: { length: 34, width: 64, damage: 2 } },
+  slingshot: { time: 0.5, hits: [0.3, 0.7], push: 0.5, plain: { length: 15, width: 22, damage: 1 }, big: { length: 21, width: 32, damage: 2 } },
   yoyo: { time: 0.22, hits: [0.3, 0.7], push: 0.4, plain: { length: 16, width: 19, damage: 1 }, big: { length: 24, width: 30, damage: 2 } },
-  pencil: { time: 0.44, hits: [0.3, 0.7], push: 0.8, plain: { length: 42, width: 8, damage: 1 }, big: { length: 62, width: 13, damage: 2 } },
+  pencil: { time: 0.4, hits: [0.3, 0.7], push: 0.8, plain: { length: 42, width: 8, damage: 1 }, big: { length: 62, width: 13, damage: 2 } },
 } satisfies Record<string, NounKind>;
 
 /** A strike down in the air bounces him this high off whatever it hits. */
@@ -196,13 +196,14 @@ export const BOUNCE_HEIGHT = 104;
 
 /** What the other adjectives do to a noun. */
 export const ADJECTIVES = {
-  /** "light": swings take this share of the time. */
-  lightTime: 0.6,
+  /** "BIG": swings take this much longer. "light": they take this share of the time. */
+  bigTime: 1.25,
+  lightTime: 0.55,
   /** "bouncy": how high a strike down throws him, also off the ground, and how much harder it pushes. */
   bouncyHeight: 185,
   bouncyPush: 1.6,
   /** "sticky": enemies cannot move or attack for this long. */
-  stickyTime: 1.6,
+  stickyTime: 2,
   /** "double": the second hit follows this soon after the first. */
   doubleAfter: 0.14,
   /** "burning": how often, and how long after each other, a burning enemy loses one more health. */
@@ -210,30 +211,31 @@ export const ADJECTIVES = {
   burnTime: 0.6,
   /** An enemy that caught fire from another one cannot do so again for this long. */
   fireproof: 5,
-  /** "hungry": this much damage gives him a letter back. */
-  hunger: 10,
+  /** "hungry": this much damage gives him a letter back. Damage to a boss counts only this share. */
+  hunger: 12,
+  bossFood: 0.4,
 };
 
 /** The hammer, struck down in the air, slams the ground: this far to both sides. */
 export const SLAM = { reach: 88, bigReach: 130, time: 0.1 };
 
 /** The thrown boomerang. `range` is how far it flies before it turns around. */
-export const BOOMERANG = { speed: 620, range: 235, bigRange: 320, returnSpeed: 640, bouncyTime: 1.3 };
+export const BOOMERANG = { speed: 900, range: 235, bigRange: 320, returnSpeed: 960, bouncyTime: 1.3 };
 
 /** What the bow shoots. A bouncy arrow flies on from this many walls, a BIG one goes through enemies. */
 export const ARROW = { speed: 780, gravity: 170, time: 1.3, bounces: 3 };
 
-/** The three paper balls of the slingshot. They fan out this much, in radians, and bounce off so many walls. */
-export const BALL = { speed: 640, gravity: 900, time: 0.62, bounces: 1, spread: 0.13 };
+/** The three paper balls of the slingshot. They fan out this much, in radians, and bounce off so many walls. After a shot he needs `rest` seconds for new ones. */
+export const BALL = { speed: 640, gravity: 900, time: 0.62, bounces: 1, spread: 0.3, rest: 0.45 };
 
 /** The dagger hits this many times as hard from behind. */
 export const BACKSTAB = 2;
 
 /** The shield keeps off what comes from the front, and then it needs this long. */
-export const SHIELD_REST = 2;
+export const SHIELD_REST = 3;
 
 /** The yo-yo stays at the cursor for as long as he holds the button, but not shorter than `least` and not longer than `time`. It hits again after every `beat`. */
-export const YOYO = { speed: 900, range: 190, bigRange: 250, least: 0.26, time: 1.7, beat: 0.32 };
+export const YOYO = { speed: 900, range: 190, bigRange: 250, least: 0.26, time: 1.7, beat: 0.42 };
 
 /** What the pencil draws: a line of this length that he can stand on for a while. In the air he can draw so many before he has to land. */
 export const LINE = { length: 112, bigLength: 176, range: 205, time: 2.6, bigTime: 3.6, inAir: 2 };
@@ -241,8 +243,8 @@ export const LINE = { length: 112, bigLength: 176, range: 205, time: 2.6, bigTim
 /** Two attacks belong together when the next one follows this soon. */
 export const COMBO_TIME = 0.45;
 
-/** The bomb. `speed` is the hardest he can throw it. It goes off by itself, or as soon as it touches an enemy, and throws him up if he stands close. */
-export const BOMB = { speed: 700, gravity: 1500, fuse: 0.95, lightFuse: 0.5, reach: 84, bigReach: 122, throwsHim: 215 };
+/** The bomb. `speed` is the hardest he can throw it. It goes off by itself, or as soon as it touches an enemy, and throws him up if he stands close. The next one takes him `rest` seconds. */
+export const BOMB = { speed: 700, gravity: 1500, fuse: 0.95, lightFuse: 0.5, rest: 0.6, reach: 84, bigReach: 122, throwsHim: 215 };
 
 /** What the ground of the later levels does to him (see levels.ts for the letters). */
 export const TERRAIN = {

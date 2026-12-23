@@ -6,18 +6,18 @@ You find words and put them together to change what you can do: a **noun** is so
 
 | Nouns | Adjectives | Verbs | Adverbs |
 | --- | --- | --- | --- |
-| **sword** | **BIG**: reaches further, hits harder | **slide** | **quickly**: much faster |
+| **sword** | **BIG**: reaches further, hits harder, but is slower | **slide** | **quickly**: much faster |
 | **hammer**: slow but strong, slams the ground when struck down in the air | **light**: much quicker | **spin**: whirls the noun around him, hits both sides and knocks shots away | **upwards**: takes him up |
 | **boomerang**: hits on its way out and back, fetches words | **bouncy**: a strike down throws him very high, even off the ground | **vanish**: he is erased, and drawn again further on. Enemies are no obstacle, walls are | **forever**: goes on until Shift is pressed again |
 | **umbrella**: hold Space in the air to float, keeps off what falls | **sticky**: enemies are stuck for a moment | | **dangerously**: hurts everyone in its way |
 | **spear**: stabs far ahead, through several enemies | **double**: everything it hits is hit again | | **safely**: nothing can hurt him during the verb |
 | **bow**: shoots arrows | **burning**: sets enemies on fire, and they pass it on | | **twice**: the second one right after it is free |
-| **bomb**: blows up everything near it, and throws him up without hurting him | **hungry**: hurting enemies gives his letters back | | |
+| **bomb**: blows up everything near it, and throws him up without hurting him. The next one takes a moment | **hungry**: hurting enemies gives his letters back | | |
 | **dagger**: very quick, hits twice as hard from behind | | | |
 | **scythe**: slow, one swing hits on both sides of him | | | |
 | **whip**: cracks at whatever is far ahead, and knocks shots away | | | |
-| **shield**: pushes hard, and keeps off one hit from the front. Then it needs two seconds | | | |
-| **slingshot**: three paper balls that bounce off walls once | | | |
+| **shield**: pushes hard, and keeps off one hit from the front. Then it needs three seconds | | | |
+| **slingshot**: three paper balls that fan out, so it is strongest close up. They bounce off walls once | | | |
 | **yo-yo**: stays at the cursor for as long as you hold the button, and hits again and again | | | |
 | **pencil**: draws a line at the cursor that he can stand on for a while. Two before he has to land | | | |
 
@@ -29,7 +29,7 @@ Only the sword and the slide lie in the levels. All other words come from boxes,
 
 - **Boxes hold a noun he does not have,** or an adjective when he has all nouns. Touch or strike them. Each one opens once until the words are erased.
 
-- **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and hits erase two letters. **forever**: gets up again once. **double**: splits into two small ones. **hungry**: its hits make it healthier. **safely**: a bubble keeps off the first hit.
+- **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and its attacks erase two letters. **forever**: gets up again once. **double**: splits into two small ones. **hungry**: its hits make it healthier. **safely**: a bubble keeps off the first hit.
 - **Beaten, they may drop it.** Many kinds can also drop one certain word without wearing it (see `drops` in `src/mobs.ts`), and every boss but the last one always drops one.
 - **He can carry six words.** The number is on the words page (B). The small cross next to a word throws it out, and then it is gone. He can only find it again in a box or from an enemy.
 - **When he loses all his letters, all his words are gone too,** and he is back at the start of the first level. R costs him his words as well, but he stays in the same level.

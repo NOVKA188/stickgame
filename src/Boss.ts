@@ -37,7 +37,7 @@ const WIND_UP = 0.2;
 const ANNOYED = 1.5;
 const FORGETS = 2.5;
 /** Seconds a shot hangs in front of the boss before it flies. */
-export const APPEARS = 0.18;
+export const APPEARS = 0.26;
 /** What a shot does to a boss that gets it back. */
 export const RETURNED = 8;
 
@@ -205,7 +205,7 @@ export abstract class Boss extends Mob {
   /** It is too big to be held for long, and then not again right away. */
   protected stick(time: number): void {
     if (this.glueproof > 0) return;
-    this.glueproof = 6;
+    this.glueproof = 5;
     super.stick(time / 2);
   }
 
@@ -430,7 +430,7 @@ export class Calculator extends Boss {
     },
     /** One bar to jump over, and one to slide under. */
     minus: {
-      ready: 0.6,
+      ready: 0.7,
       rest: 0.9,
       touch: false,
       begin: () => {
@@ -447,7 +447,7 @@ export class Calculator extends Boss {
     },
     /** Flies past him, turns around and comes back. Sent back, it breaks the sum. */
     times: {
-      ready: 0.6,
+      ready: 0.7,
       rest: 0.7,
       touch: false,
       begin: () => {
