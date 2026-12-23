@@ -35,6 +35,15 @@ export function dust(scene: Phaser.Scene, x: number, y: number, count: number): 
   }
 }
 
+/** A pencil line that stays behind for a moment when he is faster than he can run. */
+export function speedLine(scene: Phaser.Scene, x: number, y: number): void {
+  const key = drawnTexture(scene, 'speed-line', 44, 10, (pencil) =>
+    pencil.stroke([{ x: 4, y: 5 }, { x: 40, y: 5 }], { width: 1.8, dark: 0.9, wobble: 0.6 }),
+  );
+  const image = scene.add.image(x, y, key).setScale(1 / RES).setAlpha(0.8);
+  scene.tweens.add({ targets: image, alpha: 0, scaleX: 0.3 / RES, duration: 260, onComplete: () => image.destroy() });
+}
+
 /** A worn out verb snaps in two, and the halves drop. */
 export function snapWord(scene: Phaser.Scene, x: number, y: number, word: Word): void {
   for (const side of [-1, 1]) {

@@ -11,14 +11,25 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | Key | Action |
 | --- | --- |
 | A / D or arrow keys | run |
-| Space, W or up | jump (hold to go higher), also off a wall |
-| S or down | drop through a ruler |
+| Space | jump (hold to go higher), also off a wall |
 | Left mouse button | use your noun (swing the sword) |
 | Right mouse button | parry, just before a hit lands |
-| Shift | use your verb (slide) |
+| W or S (up or down), held | aim the sword or the parry up or down. A and D aim to the sides |
+| Shift | use your verb (slide). In the air it is a dive |
+| S + Space | drop through a ruler |
 | B | open your words, only while playing |
 | R | start again |
 | Esc | main menu |
+
+His health is the word "health" in the corner. Every hit erases a letter.
+
+### Moves that take practice
+
+- **Bounce:** strike down in the air on an enemy or a drop of ink. Paper cranes are made for this, they do not mind.
+- **Slide jump:** jump out of a slide to keep its speed, plus a bit. Slide again on landing to get even faster. Jumping in the very last moment of a slide does not wear the verb.
+- **Dive:** press Shift in the air to shoot down into a slide. Once per jump. A wall, a bounce or an air parry gives it back.
+- **Air parry:** a parry in the air throws you the other way: down for height, sideways for speed.
+- **Wall kick:** jump right after hitting a wall at high speed, and you leave it just as fast.
 
 There is no explaining text inside the game itself. Explanations belong on the How to play page.
 
@@ -42,13 +53,17 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | `src/level.ts` | The level, drawn with letters. Edit it to move platforms, words and enemies. |
 | `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts` | The enemies: their health, how they behave, and how they are drawn |
 | `src/words.ts` | Every word in the game, how often a verb can be used, and which words are found and equipped |
-| `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, hearts, parry timing, slide and sword |
+| `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, slide and sword |
 | `src/Player.ts` | Controls, movement and what the words do |
-| `src/scenes/` | Main menu, game, equip menu, and the hearts and equipped words on top of the game |
+| `src/scenes/` | Main menu, game, equip menu, and the health word and equipped words on top of the game |
 | `src/ui.ts` | Buttons, handwriting and paper slips for the menus |
 | `src/stickman.ts`, `src/sword.ts` | The stick man's poses and animations, and his sword |
 | `src/terrain.ts`, `src/paper.ts` | Drawing of the platforms and the notebook pages |
 | `src/pencil.ts` | The pencil itself |
+
+## New enemies
+
+`.claude/agents/mob-designer.md` is an agent for [Claude Code](https://claude.com/claude-code) that comes up with enemies for this game. Ask Claude Code for mob ideas in this folder and it reads the current code first, so its ideas fit. It only designs, it does not change the game.
 
 ## Website
 

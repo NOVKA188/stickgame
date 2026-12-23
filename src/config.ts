@@ -45,11 +45,26 @@ export const MOVE = {
   wallJumpPush: 270,
   /** He keeps flying away from the wall this long, whatever keys are held. */
   wallJumpLock: 0.13,
+
+  /**
+   * Faster than he can run, from a slide, a wall kick or a parry, he loses speed this slowly while he keeps
+   * holding that way. In the air it hardly fades, so jumping again right after landing keeps it.
+   */
+  speedLossGround: 1100,
+  speedLossAir: 150,
+  /** Nothing makes him faster than this. */
+  topSpeed: 760,
+  /** Hitting a wall and jumping off within this time throws him back as fast as he came. */
+  wallKickTime: 0.13,
+  /** If the wall ends this soon after he hit it, he flies on as if it was never there. */
+  wallKeepTime: 0.07,
+  /** Hitting a ceiling corner by this many pixels or less slips him around it. */
+  cornerSlip: 9,
 };
 
-/** Health is counted in hearts. */
+/** Health is a word. Every hit erases a letter, so a longer word means more health. */
 export const HEALTH = {
-  hearts: 5,
+  word: 'health',
   /** After a hit nothing can hurt him for this long. */
   safeTime: 1.3,
   /** How long a hit knocks him out of control. */
@@ -61,6 +76,11 @@ export const PARRY = {
   window: 0.22,
   /** After a parry that blocked nothing, he cannot parry or attack for this long. */
   rest: 0.32,
+  /** How far off the aim a hit may come from, in degrees. 45 would leave no overlap between two directions. */
+  spread: 68,
+  /** Blocking in the air throws him the other way: this high when he blocks below him, this fast to the side. */
+  launchHeight: 170,
+  launchSpeed: 540,
   /** Nothing can hurt him for this long after blocking a hit. */
   safeTime: 0.4,
   /** How long the attacker is dizzy. Hits on a dizzy enemy count double. */
@@ -75,11 +95,19 @@ export const SLIDE = {
   /** Speed when he has to keep going because the ceiling is too low to stand up. */
   underCeiling: 230,
   rest: 0.12,
+  /** Used in the air it is a dive: straight ahead at slide speed and down this fast, into a slide. */
+  diveSpeed: 430,
+  /** A jump out of a slide keeps its whole speed and adds this, so one slide jump after another gets faster. */
+  jumpBoost: 70,
+  /** Jumping off in the last moment of a slide does not wear the verb. */
+  freeJumpTime: 0.13,
 };
 
 /** The "sword" noun. */
 export const SWORD = {
   swingTime: 0.26,
+  /** A strike down in the air bounces him this high off whatever it hits. */
+  bounceHeight: 104,
   /** Blade length and width and how much a hit hurts, plain and with the adjective "BIG". */
   plain: { length: 34, width: 6, damage: 1 },
   big: { length: 66, width: 13, damage: 2 },

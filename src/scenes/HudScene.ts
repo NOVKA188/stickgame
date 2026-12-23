@@ -1,12 +1,18 @@
 import Phaser from 'phaser';
 import { HEALTH, RES } from '../config';
-import { tallyWidth, textWidth, type Pencil, type Pt } from '../pencil';
+import { tallyWidth, textWidth } from '../pencil';
 import { drawnTexture, paperSlip, tallyImage, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words } from '../words';
 
-/** On top of the game: his hearts, the equipped words, and how often the verb can still be used. */
+const SIZE = 44;
+const PAD = 6;
+/** The line the health word stands on. */
+const LINE = 42;
+
+/** On top of the game: his health as a word that gets erased letter by letter, the equipped words, and how often the verb can still be used. */
 export class HudScene extends Phaser.Scene {
-  private hearts: Phaser.GameObjects.Image[] = [];
+  private letters: Phaser.GameObjects.Image[] = [];
+  private shown = 0;
   private equipped: Phaser.GameObjects.Image[] = [];
 
   constructor() {
@@ -16,9 +22,10 @@ export class HudScene extends Phaser.Scene {
   create(): void {
     useViewCoordinates(this);
     this.equipped = [];
-    this.hearts = Array.from({ length: HEALTH.hearts }, (_, i) =>
-      this.add.image(27 + i * 31, 26, heartTexture(this, true)).setScale(1 / RES),
+    this.letters = [...HEALTH.word].map((_, i) =>
+      this.add.image(20 + textWidth(HEALTH.word.slice(0, i), SIZE) - PAD, LINE - SIZE, letterTexture(this, i)).setOrigin(0).setScale(1 / RES),
     );
+    this.shown = HEALTH.word.length;
     this.showHealth();
     this.showEquipped();
     this.registry.events.on('changedata-health', this.showHealth, this);
@@ -29,15 +36,49 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  /** The last letters go first: health, healt, heal, hea, he, h. */
   private showHealth(): void {
     const health: number = this.registry.get('health');
-    this.hearts.forEach((heart, i) => {
-      const full = i < health;
-      const key = heartTexture(this, full);
-      if (heart.texture.key === key) return;
-      heart.setTexture(key);
-      if (!full) this.tweens.add({ targets: heart, scale: { from: 1.6 / RES, to: 1 / RES }, duration: 260, ease: 'Cubic.out' });
+    const before = this.shown;
+    this.shown = health;
+    this.letters.forEach((image, i) => {
+      const whole = i < health;
+      image.setTexture(whole ? letterTexture(this, i) : erasedTexture(this, i));
+      if (!whole && i < before) this.rubOut(i);
     });
+  }
+
+  /** An eraser rubs over the letter, and crumbs fall down. */
+  private rubOut(index: number): void {
+    const image = this.letters[index];
+    const width = textWidth(HEALTH.word[index], SIZE);
+    const left = image.x + PAD;
+    const old = this.add.image(image.x, image.y, letterTexture(this, index)).setOrigin(0).setScale(1 / RES);
+    const eraser = this.add.image(left, LINE - 14, eraserTexture(this)).setScale(1 / RES).setAngle(-24);
+    this.tweens.add({ targets: old, alpha: 0, duration: 300, onComplete: () => old.destroy() });
+    this.tweens.add({
+      targets: eraser,
+      x: left + width,
+      y: LINE - 20,
+      duration: 75,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => this.tweens.add({ targets: eraser, alpha: 0, y: LINE - 34, duration: 130, onComplete: () => eraser.destroy() }),
+    });
+    for (let i = 0; i < 6; i++) {
+      const crumb = this.add.image(left + Math.random() * width, LINE - 8, crumbTexture(this)).setScale(1 / RES).setAngle(Math.random() * 360);
+      this.tweens.add({
+        targets: crumb,
+        x: crumb.x + (Math.random() - 0.5) * 36,
+        y: LINE + 16 + Math.random() * 22,
+        angle: crumb.angle + 200,
+        alpha: 0,
+        delay: 60 + i * 35,
+        duration: 480,
+        ease: 'Quad.in',
+        onComplete: () => crumb.destroy(),
+      });
+    }
   }
 
   private showEquipped(): void {
@@ -67,34 +108,37 @@ export class HudScene extends Phaser.Scene {
   }
 }
 
-/** Full hearts are shaded with the pencil, lost ones are only an outline. */
-function heartTexture(scene: Phaser.Scene, full: boolean): string {
-  return drawnTexture(scene, `heart:${full}`, 40, 40, (pencil) => drawHeart(pencil, 20, 20, 12, full));
-}
-
-function drawHeart(pencil: Pencil, cx: number, cy: number, size: number, full: boolean): void {
-  const outline: Pt[] = Array.from({ length: 41 }, (_, i) => {
-    const t = (i / 40) * Math.PI * 2;
-    const x = 16 * Math.sin(t) ** 3;
-    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-    return { x: cx + (x / 16) * size, y: cy - (y / 16) * size };
-  });
-  pencil.fillShape(outline);
-  if (full) {
-    for (let sum = -2 * size; sum < 2 * size; sum += 3.2) {
-      const inside = Array.from({ length: 60 }, (_, i) => ({ x: cx + sum - (i - 30) * 0.8, y: cy + (i - 30) * 0.8 })).filter((p) => within(p, outline));
-      if (inside.length > 2) pencil.stroke([inside[0], inside[inside.length - 1]], { width: 2.4, dark: 1.2, wobble: 0.3, taper: false });
+/** What the eraser leaves: paper rubbed over the letter, a trace of it, and a grey smear. */
+function erasedTexture(scene: Phaser.Scene, index: number): string {
+  const letter = HEALTH.word[index];
+  const width = textWidth(letter, SIZE);
+  return drawnTexture(scene, `erased:${index}`, width + PAD * 2, SIZE * 1.4, (pencil) => {
+    pencil.write(letter, PAD, SIZE, SIZE, { dark: 0.16 });
+    for (let i = 0; i < 4; i++) {
+      const y = SIZE * (0.62 + i * 0.11);
+      pencil.stroke([{ x: PAD - 3, y: y + 4 }, { x: PAD + width + 3, y: y - 4 }], { width: 6, dark: 0.07, wobble: 1.5 });
     }
-  }
-  pencil.stroke(outline, { width: 2.2, dark: full ? 1.5 : 0.8, wobble: 0.5, taper: false });
+  });
 }
 
-function within(p: Pt, shape: Pt[]): boolean {
-  let inside = false;
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
-    const a = shape[i];
-    const b = shape[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
+function letterTexture(scene: Phaser.Scene, index: number): string {
+  const letter = HEALTH.word[index];
+  return drawnTexture(scene, `health:${index}`, textWidth(letter, SIZE) + PAD * 2, SIZE * 1.4, (pencil) =>
+    pencil.write(letter, PAD, SIZE, SIZE, { dark: 1.15 }),
+  );
+}
+
+function eraserTexture(scene: Phaser.Scene): string {
+  return drawnTexture(scene, 'small-eraser', 34, 22, (pencil) => {
+    const shape = [{ x: 4, y: 4 }, { x: 30, y: 4 }, { x: 30, y: 18 }, { x: 4, y: 18 }, { x: 4, y: 4 }];
+    pencil.fillShape(shape);
+    pencil.stroke(shape, { width: 2, dark: 1.4, wobble: 0.4, taper: false });
+    pencil.stroke([{ x: 17, y: 4 }, { x: 17, y: 18 }], { width: 1.8, dark: 1.2, wobble: 0.3 });
+  });
+}
+
+function crumbTexture(scene: Phaser.Scene): string {
+  return drawnTexture(scene, 'crumb', 10, 8, (pencil) =>
+    pencil.stroke([{ x: 2, y: 5 }, { x: 5, y: 3 }, { x: 8, y: 4 }], { width: 2.2, dark: 1.1, wobble: 0.3 }),
+  );
 }

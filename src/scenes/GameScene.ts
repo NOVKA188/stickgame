@@ -26,7 +26,7 @@ interface Pickup {
 
 export class GameScene extends Phaser.Scene implements Arena {
   player!: Player;
-  private mobs: Mob[] = [];
+  mobs: Mob[] = [];
   private blots: Blot[] = [];
   /** Milliseconds that time still stands still. */
   private frozen = 0;
@@ -114,27 +114,27 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   shoot(from: Mob, x: number, y: number): void {
-    this.blots.push(new Blot(this, from, x, y, { x: this.player.x, y: this.player.y - 38 }));
+    this.blots.push(new Blot(this, from, x, y, this.player.middle));
   }
 
   private moveBlots(delta: number): void {
     for (const blot of this.blots) {
       const result = blot.update(delta, this.player, this.mobs);
-      if (result) this.freeze(result === 'parried' ? 90 : 60);
-      if (result === 'parried') spark(this, this.player.x + this.player.facing * 20, this.player.y - 40);
+      if (result) this.freeze({ parried: 90, hurt: 60, bounced: 45 }[result]);
+      if (result === 'parried') spark(this, this.player.guardPoint.x, this.player.guardPoint.y);
     }
     this.blots = this.blots.filter((blot) => !blot.gone);
   }
 
-  /** A fall off the page costs a heart. */
+  /** A fall off the page costs a letter. */
   private fellOff(): void {
-    this.player.loseHeart();
+    this.player.loseLetter();
     if (!this.player.alive) return;
     this.player.placeAt(this.respawn.x, this.respawn.y);
     this.cameras.main.fadeIn(260, ...WHITE);
   }
 
-  /** No hearts left: the page fades out and starts again. */
+  /** No letters left: the page fades out and starts again. */
   private lose(): void {
     this.over = true;
     this.time.delayedCall(900, () => {
@@ -155,6 +155,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   private placeWord(word: Word): void {
+    if (this.pickups.some((pickup) => pickup.word === word)) return;
     for (const place of placesOf(word.letter)) {
       const y = place.y - 18;
       // Drawn as whole, also when it is the broken one that comes back.

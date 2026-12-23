@@ -6,7 +6,7 @@ import { PHRASE_ORDER, words, WORD_TYPES, type Word } from '../words';
 
 const W = 720;
 const H = 330;
-/** Low enough to leave the hearts and equipped words visible. */
+/** Low enough to leave the health word and equipped words visible. */
 const TOP = 96;
 const COLUMN = 168;
 const LEFT = (W - COLUMN * 4) / 2;

@@ -18,7 +18,7 @@ export interface Word {
  * and give it an effect where the player uses it (Player.ts asks `words.has('...')`).
  */
 export const WORDS: Word[] = [
-  { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'A weapon to hold. Left click to swing it.' },
+  { id: 'sword', text: 'sword', type: 'noun', letter: 's', about: 'Left click to swing it. Aim with W and S.' },
   { id: 'big', text: 'BIG', type: 'adjective', letter: 'b', about: 'Your noun reaches further and hits harder.' },
   { id: 'slide', text: 'slide', type: 'verb', letter: 'l', about: 'Shift to slide. Breaks after 10 uses.', uses: 10 },
   { id: 'quickly', text: 'quickly', type: 'adverb', letter: 'q', about: 'Your verb goes much faster.' },
@@ -115,6 +115,15 @@ class WordBook extends Phaser.Events.EventEmitter {
     if (broke && this.equipped[word.type] === id) delete this.equipped[word.type];
     this.save();
     if (broke) this.emit('break', word);
+  }
+
+  /** Gives one use back, also when that use just broke the verb. */
+  mend(id: string): void {
+    const word = WORDS.find((w) => w.id === id);
+    if (!word?.uses || !this.isFound(word)) return;
+    if (this.isBroken(word)) this.equipped[word.type] ??= word.id;
+    this.left[id] = Math.min(word.uses, this.usesLeft(word) + 1);
+    this.save();
   }
 
   /** Puts a word in its slot, or takes it out if it was already there. */

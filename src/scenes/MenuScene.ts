@@ -17,6 +17,10 @@ const ENTRY_SIZE = 44;
 const entryY = (index: number) => 203 + index * 60;
 const FLIP_MS = 380;
 
+/** The Mobs page has a frame for each kind, three in a row. */
+const FRAME = { width: 184, height: 104 };
+const frameOf = (index: number) => ({ x: LEFT + 10 + (index % 3) * 214, y: 98 + Math.floor(index / 3) * 150 });
+
 /** The main menu: the first pages of the notebook. Every button turns a page. */
 export class MenuScene extends Phaser.Scene {
   private page!: Phaser.GameObjects.Container;
@@ -156,14 +160,14 @@ export class MenuScene extends Phaser.Scene {
   /** The ones he has beaten are drawn in their frame. */
   private mobs(): void {
     MOBS.forEach(({ id, name }, i) => {
-      const x = LEFT + 102 + i * 214;
+      const { x, y } = frameOf(i);
+      const middle = x + FRAME.width / 2;
       if (mobBook.isBeaten(id)) {
-        const scale = 1.7;
-        const picture = this.add.image(x, 268, mobTexture(this, id, 'walk0', scale));
+        const picture = this.add.image(middle, y + FRAME.height - 14, mobTexture(this, id, 'walk0', 1.2));
         this.page.add(picture.setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES));
-        this.page.add(handwriting(this, x, 354, name, 32, { align: 'center' }));
+        this.page.add(handwriting(this, middle, y + FRAME.height + 27, name, 27, { align: 'center' }));
       } else {
-        this.page.add(handwriting(this, x, 252, '?', 100, { align: 'center', dark: 0.75 }));
+        this.page.add(handwriting(this, middle, y + 78, '?', 70, { align: 'center', dark: 0.75 }));
       }
     });
   }
@@ -197,10 +201,11 @@ function drawHowTo(pencil: Pencil): void {
   const keys: [string[], string][] = [
     [['A', 'D'], 'run (or arrow keys)'],
     [['Space'], 'jump, also off walls'],
-    [['S'], 'drop through a ruler'],
     [['left mouse'], 'use your noun'],
     [['right mouse'], 'parry'],
-    [['Shift'], 'use your verb'],
+    [['W', 'S'], 'hold to aim up or down'],
+    [['Shift'], 'use your verb, or dive'],
+    [['S', 'Space'], 'drop through a ruler'],
     [['B'], 'open your words'],
     [['R'], 'start again'],
     [['Esc'], 'back to this menu'],
@@ -218,27 +223,27 @@ function drawHowTo(pencil: Pencil): void {
       pencil.write(cap, x + width / 2, y, 21, { align: 'center' });
       x += width + 7;
     }
-    pencil.write(text, LEFT + 78, y, 26);
+    pencil.write(text, Math.max(LEFT + 84, x + 6), y, 25);
   });
 
-  const x = 420;
+  const x = 456;
   WORD_TYPES.forEach(({ type, about }, i) => {
     const y = 114 + i * 30;
     pencil.write(type, x, y, 26);
     pencil.sketchLine({ x, y: y + 4 }, { x: x + textWidth(type, 26), y: y + 4 }, { width: 1.6, dark: 0.7 });
-    pencil.write(about, x + 104, y, 26);
+    pencil.write(about, x + 94, y, 26);
   });
   const example = (y: number, before: string, after: string) => {
-    const end = x + textWidth(before, 38);
-    pencil.write(before, x, y, 38);
-    pencil.arrow([{ x: end + 12, y: y - 10 }, { x: end + 46, y: y - 10 }], { width: 2 });
-    pencil.write(after, end + 62, y, 38);
+    const end = x + textWidth(before, 32);
+    pencil.write(before, x, y, 32);
+    pencil.arrow([{ x: end + 12, y: y - 8 }, { x: end + 42, y: y - 8 }], { width: 2 });
+    pencil.write(after, end + 56, y, 32);
   };
-  example(264, 'sword', 'BIG sword');
-  example(312, 'slide', 'slide quickly');
+  example(244, 'sword', 'BIG sword');
+  example(278, 'slide', 'slide quickly');
 
-  pencil.write('A verb breaks when its marks run out.', x, 354, 26);
-  pencil.write('Parry just before a hit lands.', x, 384, 26);
+  const tips = ['A verb breaks when its marks run out.', 'Strike down in the air to bounce.', 'Jump out of a slide to fly far.', 'Parry in the air to get thrown.'];
+  tips.forEach((tip, i) => pencil.write(tip, x, 324 + i * 30, 25));
 }
 
 /** A computer mouse with one button shaded. */
@@ -253,5 +258,8 @@ function drawMouse(pencil: Pencil, x: number, y: number, button: -1 | 1): void {
 }
 
 function drawMobs(pencil: Pencil): void {
-  MOBS.forEach((_, i) => pencil.box(LEFT + 10 + i * 214, 112, 184, 190, { width: 2.2, dark: 0.9 }));
+  MOBS.forEach((_, i) => {
+    const { x, y } = frameOf(i);
+    pencil.box(x, y, FRAME.width, FRAME.height, { width: 2.2, dark: 0.9 });
+  });
 }

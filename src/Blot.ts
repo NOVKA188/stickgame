@@ -3,6 +3,7 @@ import { RES, TILE } from './config';
 import { dust } from './effects';
 import { cellAt, WORLD_W } from './level';
 import type { Mob } from './Mob';
+import type { Player } from './Player';
 import { drawnTexture } from './ui';
 
 const SPEED = 270;
@@ -11,7 +12,7 @@ const RADIUS = 8;
 /** What a blot does to an enemy when it is sent back. */
 const DAMAGE = 2;
 
-/** A flying drop of ink. A parry sends it back to the bottle it came from. */
+/** A flying drop of ink. A parry sends it back to the bottle it came from, a strike down bounces him off it. */
 export class Blot {
   gone = false;
   private image: Phaser.GameObjects.Image;
@@ -38,7 +39,7 @@ export class Blot {
     this.vy = ((target.y - y) / distance) * SPEED;
   }
 
-  update(delta: number, player: { x: number; y: number; touches: Mob['touches']; takeHit(fromX: number): string }, mobs: Mob[]): 'parried' | 'hurt' | undefined {
+  update(delta: number, player: Player, mobs: Mob[]): 'parried' | 'hurt' | 'bounced' | undefined {
     this.x += (this.vx * delta) / 1000;
     this.y += (this.vy * delta) / 1000;
     this.image.setPosition(this.x, this.y).setRotation(Math.atan2(this.vy, this.vx));
@@ -50,13 +51,19 @@ export class Blot {
     if (this.returned) {
       const hit = mobs.find((mob) => !mob.gone && this.hits(mob));
       if (hit) {
-        hit.takeDamage(DAMAGE, this.x - this.vx);
+        hit.takeDamage(DAMAGE, { x: Math.sign(this.vx) * 240, y: -120 });
         this.splash();
       }
       return undefined;
     }
+    const { strike } = player;
+    if (strike?.aim === 'down' && this.within(strike.left, strike.top, strike.right, strike.bottom)) {
+      player.bounce();
+      this.splash();
+      return 'bounced';
+    }
     if (!this.hits(player)) return undefined;
-    const result = player.takeHit(this.x - this.vx);
+    const result = player.takeHit({ x: this.x - this.vx, y: this.y - this.vy });
     if (result === 'hurt') {
       this.splash();
       return 'hurt';
@@ -73,6 +80,10 @@ export class Blot {
 
   private hits(who: { touches: Mob['touches'] }): boolean {
     return who.touches(this.x - RADIUS, this.y - RADIUS, this.x + RADIUS, this.y + RADIUS);
+  }
+
+  private within(left: number, top: number, right: number, bottom: number): boolean {
+    return this.x + RADIUS > left && this.x - RADIUS < right && this.y + RADIUS > top && this.y - RADIUS < bottom;
   }
 
   private splash(): void {

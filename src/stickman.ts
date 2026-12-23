@@ -35,14 +35,39 @@ interface Anim {
 const wave = (i: number, n: number, phase = 0) => Math.sin(((i / n + phase) % 1) * Math.PI * 2);
 const frames = (n: number, pose: (i: number) => Pose) => Array.from({ length: n }, (_, i) => pose(i));
 
-/** Four drawings of a swing, from behind the head down to the front. */
-const swing = (feet: [Pt, Pt], hipY: number): Pose[] =>
-  [
-    { hand: { x: -10, y: -13 }, lean: -0.12, grip: -150 },
-    { hand: { x: 13, y: -16 }, lean: 0.12, grip: -70 },
-    { hand: { x: 22, y: 1 }, lean: 0.28, grip: 8 },
-    { hand: { x: 15, y: 13 }, lean: 0.3, grip: 48 },
-  ].map(({ hand, lean, grip }) => ({ hip: { x: 0, y: hipY }, lean, grip, hands: [{ x: -15, y: 9 }, hand], feet }));
+interface SwingStep {
+  hand: Pt;
+  lean: number;
+  grip: number;
+}
+
+/** From behind the head down to the front. */
+const FORWARD: SwingStep[] = [
+  { hand: { x: -10, y: -13 }, lean: -0.12, grip: -150 },
+  { hand: { x: 13, y: -16 }, lean: 0.12, grip: -70 },
+  { hand: { x: 22, y: 1 }, lean: 0.28, grip: 8 },
+  { hand: { x: 15, y: 13 }, lean: 0.3, grip: 48 },
+];
+
+/** From the front up over the head. */
+const UPWARD: SwingStep[] = [
+  { hand: { x: 18, y: 6 }, lean: 0.12, grip: 15 },
+  { hand: { x: 19, y: -11 }, lean: 0, grip: -45 },
+  { hand: { x: 5, y: -22 }, lean: -0.1, grip: -88 },
+  { hand: { x: -9, y: -19 }, lean: -0.15, grip: -128 },
+];
+
+/** From the front down under his feet. */
+const DOWNWARD: SwingStep[] = [
+  { hand: { x: 18, y: -9 }, lean: 0.1, grip: -25 },
+  { hand: { x: 20, y: 8 }, lean: 0.25, grip: 45 },
+  { hand: { x: 6, y: 21 }, lean: 0.3, grip: 90 },
+  { hand: { x: -4, y: 21 }, lean: 0.25, grip: 112 },
+];
+
+/** Four drawings of a swing. */
+const swing = (steps: SwingStep[], feet: [Pt, Pt], hipY: number): Pose[] =>
+  steps.map(({ hand, lean, grip }) => ({ hip: { x: 0, y: hipY }, lean, grip, hands: [{ x: -15, y: 9 }, hand], feet }));
 
 const ANIMS = {
   idle: {
@@ -151,6 +176,27 @@ const ANIMS = {
       grip: -84,
     })),
   },
+  // Held over his head like a roof, or flat under him.
+  parryUp: {
+    fps: 10,
+    frames: frames(2, (i) => ({
+      hip: { x: 0, y: -23 },
+      lean: 0,
+      hands: [{ x: -12, y: 8 }, { x: 17, y: -14 - i }],
+      feet: [{ x: -12, y: 0 }, { x: 12, y: 0 }],
+      grip: -152,
+    })),
+  },
+  parryDown: {
+    fps: 10,
+    frames: frames(2, (i) => ({
+      hip: { x: 0, y: -29 },
+      lean: 0.22,
+      hands: [{ x: 9, y: 20 + i }, { x: -13, y: 18 + i }],
+      feet: [{ x: -13, y: -15 }, { x: 9, y: -17 }],
+      grip: 4,
+    })),
+  },
   hurt: {
     fps: 12,
     frames: frames(2, (i) => ({
@@ -172,8 +218,11 @@ const ANIMS = {
       grip: 178,
     })),
   },
-  swing: { fps: 16, frames: swing([{ x: -13, y: 0 }, { x: 14, y: 0 }], -25) },
-  airSwing: { fps: 16, frames: swing([{ x: -9, y: -2 }, { x: 9, y: -14 }], -28) },
+  swing: { fps: 16, frames: swing(FORWARD, [{ x: -13, y: 0 }, { x: 14, y: 0 }], -25) },
+  airSwing: { fps: 16, frames: swing(FORWARD, [{ x: -9, y: -2 }, { x: 9, y: -14 }], -28) },
+  swingUp: { fps: 16, frames: swing(UPWARD, [{ x: -12, y: 0 }, { x: 12, y: 0 }], -26) },
+  airSwingUp: { fps: 16, frames: swing(UPWARD, [{ x: -8, y: -1 }, { x: 7, y: -12 }], -28) },
+  swingDown: { fps: 16, frames: swing(DOWNWARD, [{ x: -14, y: -14 }, { x: 10, y: -17 }], -30) },
 } satisfies Record<string, Anim>;
 
 export type StickAnim = keyof typeof ANIMS;
