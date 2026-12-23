@@ -1,4 +1,4 @@
-export type MobId = 'scribble' | 'inkBottle' | 'eraser' | 'crane' | 'pen' | 'plane';
+export type MobId = 'scribble' | 'inkBottle' | 'eraser' | 'crane' | 'pen' | 'plane' | 'fortuneTeller' | 'pushpin' | 'compass';
 
 export interface MobKind {
   id: MobId;
@@ -19,6 +19,9 @@ export const MOBS: MobKind[] = [
   { id: 'crane', name: 'paper crane', letter: 'C', health: 2, width: 40, height: 36 },
   { id: 'pen', name: 'click pen', letter: 'N', health: 3, width: 22, height: 58 },
   { id: 'plane', name: 'paper plane', letter: 'A', health: 1, width: 32, height: 32 },
+  { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46 },
+  { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22 },
+  { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66 },
 ];
 
 const SAVE_KEY = 'stickgame.mobs';

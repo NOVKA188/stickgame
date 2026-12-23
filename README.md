@@ -25,7 +25,7 @@ His health is the word "health" in the corner. Every hit erases a letter.
 
 ### Moves that take practice
 
-- **Bounce:** strike down in the air on an enemy or a drop of ink. Paper cranes are made for this, they do not mind.
+- **Bounce:** strike down in the air on an enemy or a drop of ink. Paper cranes are made for this, they do not mind. Neither does a pushpin that is stuck in a wall.
 - **Slide jump:** jump out of a slide to keep its speed, plus a bit. Slide again on landing to get even faster. Jumping in the very last moment of a slide does not wear the verb.
 - **Dive:** press Shift in the air to shoot down into a slide. Once per jump. A wall, a bounce or an air parry gives it back.
 - **Air parry:** a parry in the air throws you the other way: down for height, sideways for speed.

@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { Actor } from './Actor';
-import { PARRY, RES, TILE } from './config';
-import { dust, spark } from './effects';
+import { MOVE, PARRY, RES, TILE } from './config';
+import { dust, pencilMark, spark } from './effects';
 import { cellAt } from './level';
-import { MOB_ORIGIN, mobTexture, type MobPose } from './mobArt';
+import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, type MobPose } from './mobArt';
 import { mobBook, type MobKind } from './mobs';
 import type { Pt } from './pencil';
 import type { Player, Strike } from './Player';
@@ -40,13 +40,14 @@ export abstract class Mob extends Actor {
   /** Sinks slowly while it is dizzy. */
   protected sinks = false;
   private flies = false;
-  /** How far the drawing is turned, in radians. */
+  /** How far the drawing is turned, in radians, seen while it faces right. */
   protected lean = 0;
   private health: number;
   protected hurtTime = 0;
   private lastSwing = 0;
+  protected dangerArea = new Phaser.Geom.Rectangle();
   private walked = 0;
-  private picture: Phaser.GameObjects.Image;
+  protected picture: Phaser.GameObjects.Image;
   private stars: Phaser.GameObjects.Image;
 
   constructor(
@@ -99,25 +100,43 @@ export abstract class Mob extends Actor {
     this.takeDamage(damage, { side: { x: away * 240, y: -120 }, up: { x: away * 40, y: -380 }, down: { x: 0, y: 160 } }[aim]);
   }
 
-  /** A bit smaller than the drawing, so a near miss is a miss. */
+  /** The part of it that hurts. */
+  protected danger(): Phaser.Geom.Rectangle {
+    const { body } = this;
+    return this.dangerArea.setTo(body.x, body.y, body.width, body.height);
+  }
+
+  /** Where its hit comes from. He has to parry in that direction. */
+  protected hitsFrom(): Pt {
+    const { centerX: x, centerY: y } = this.danger();
+    return { x, y };
+  }
+
+  /** His box counts a bit smaller than it is, so a near miss is a miss. */
   private touchesPlayer(): boolean {
     const { body } = this.arena.player;
-    return this.touches(body.x + 4, body.y + 6, body.right - 4, body.bottom - 2);
+    const { left, top, right, bottom } = this.danger();
+    return left < body.right - 4 && right > body.x + 4 && top < body.bottom - 2 && bottom > body.y + 6;
   }
 
   private bump(player: Player): void {
-    const result = player.takeHit({ x: this.x, y: this.y - this.bodyH / 2 });
+    const result = player.takeHit(this.hitsFrom());
     if (result === 'hurt') {
       this.arena.freeze(60);
-      this.become('rest', 0.7);
-      this.body.setVelocityX(0);
-      if (this.flies) this.body.setVelocityY(0);
+      this.afterHit();
     }
     if (result === 'parried') {
       this.arena.freeze(110);
       spark(this.scene, player.guardPoint.x, player.guardPoint.y, 1.2);
       this.parried(player);
     }
+  }
+
+  /** Its attack hit him. */
+  protected afterHit(): void {
+    this.become('rest', 0.7);
+    this.body.setVelocityX(0);
+    if (this.flies) this.body.setVelocityY(0);
   }
 
   protected parried(player: Player): void {
@@ -201,7 +220,12 @@ export abstract class Mob extends Actor {
     this.picture.setTexture(mobTexture(this.scene, this.kind.id, this.pose()));
     // Shakes when hit, and trembles before an attack.
     const shake = this.hurtTime > 0 ? 4 : this.state === 'ready' ? 1.2 : 0;
-    this.picture.setRotation(this.lean * this.facing).setX(Math.sin(this.scene.time.now / 11) * shake).setAlpha(this.hurtTime > 0 ? 0.55 : 1);
+    // Turned around the middle of its body, not around its feet.
+    const middle = this.bodyH / 2;
+    this.picture
+      .setRotation(this.lean)
+      .setPosition(Math.sin(this.scene.time.now / 11) * shake - Math.sin(this.lean) * middle, (Math.cos(this.lean) - 1) * middle)
+      .setAlpha(this.hurtTime > 0 ? 0.55 : 1);
     this.stars.setVisible(this.state === 'dizzy').setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
   }
 }
@@ -492,7 +516,7 @@ class Plane extends Mob {
     if (this.timer <= 0 && this.course === undefined) this.course = this.findCourse();
     turn += this.course ?? 0;
     this.body.setVelocity(this.way * Math.cos(turn) * 520, Math.sin(turn) * 520);
-    this.lean = this.way * turn;
+    this.lean = turn;
     if (this.timer > 0) return;
     const hit = this.arena.mobs.find((mob) => {
       const { body } = mob;
@@ -524,7 +548,267 @@ class Plane extends Mob {
 /** How long a parried plane needs for its loop, in seconds. */
 const LOOP_TIME = 0.34;
 
-export const MOB_CLASSES = { scribble: Scribble, inkBottle: InkBottle, eraser: Eraser, crane: Crane, pen: Pen, plane: Plane };
+/** A folded paper mouth. Shut, hits only push it around. It opens towards him to bite, and that is when it can be hurt. */
+class FortuneTeller extends Mob {
+  protected touchHurts = 'attack' as const;
+  protected sinks = true;
+  private home = { x: this.x, y: this.y };
+  private age = 0;
+  /** Which way its mouth points. */
+  private mouth: Pt = { x: 1, y: 0 };
+  /** Its mouth is still open after a bite. */
+  private gaping = false;
+
+  protected think(dt: number): void {
+    const { body } = this;
+    if (body.allowGravity) this.fly();
+    this.age += dt;
+    switch (this.state) {
+      case 'calm':
+        this.gaping = false;
+        this.lean = 0;
+        this.follow();
+        break;
+      case 'ready':
+        body.setVelocity(this.mouth.x * -22, this.mouth.y * -22);
+        if (this.timer <= 0) this.become('attack', 0.28);
+        break;
+      case 'attack':
+        body.setVelocity(this.mouth.x * 340, this.mouth.y * 340);
+        if (this.timer > 0) return;
+        this.gaping = true;
+        this.become('rest', 0.8);
+        break;
+      default:
+        body.setVelocity(body.velocity.x * 0.88, body.velocity.y * 0.88);
+        if (this.timer <= 0) this.become('calm');
+    }
+  }
+
+  /** Floats after him, not too far from home, and opens its mouth when he is close. */
+  private follow(): void {
+    const { player } = this.arena;
+    const { x, y } = player.middle;
+    const [dx, dy] = [x - this.x, y - (this.y - 23)];
+    const awake = player.alive && Math.abs(x - this.home.x) < 270 && Math.abs(dy) < 230;
+    const bob = Math.sin(this.age * 3) * 6;
+    this.flyTo(
+      awake ? Phaser.Math.Clamp(x, this.home.x - 110, this.home.x + 110) : this.home.x,
+      (awake ? Phaser.Math.Clamp(y + 23, this.home.y - 90, this.home.y + 60) : this.home.y) + bob,
+      55,
+    );
+    if (!awake) return;
+    this.facePlayer();
+    if (Math.hypot(dx, dy) > 130) return;
+    const sideways = Math.abs(dx) > Math.abs(dy) * 0.8;
+    this.mouth = sideways ? { x: this.facing, y: 0 } : { x: 0, y: Math.sign(dy) };
+    this.lean = (this.mouth.y * Math.PI) / 2;
+    this.become('ready', 0.55);
+  }
+
+  protected struck(strike: Strike, away: number): void {
+    const open = this.state === 'ready' || this.state === 'attack' || this.gaping;
+    const intoIt = { side: this.mouth.x === -away, down: this.mouth.y === -1, up: this.mouth.y === 1 }[strike.aim];
+    this.gaping = false;
+    if (this.state === 'dizzy' || (open && intoIt)) return super.struck(strike, away);
+    spark(this.scene, this.x - (strike.aim === 'side' ? away * 22 : 0), this.y - 23, 0.5);
+    this.become('rest', 0.35);
+    const push = { side: { x: away * 330, y: 0 }, up: { x: 0, y: -330 }, down: { x: 0, y: 220 } }[strike.aim];
+    this.body.setVelocity(push.x, push.y);
+  }
+
+  protected afterHit(): void {
+    super.afterHit();
+    this.gaping = true;
+  }
+
+  protected parried(player: Player): void {
+    this.gaping = false;
+    this.lean = 0;
+    super.parried(player);
+  }
+
+  protected pose(): MobPose {
+    if (this.state === 'rest' && this.gaping) return 'rest';
+    return this.state === 'calm' || this.state === 'rest' ? (`walk${Math.floor(this.age * 6) % 4}` as MobPose) : super.pose();
+  }
+}
+
+/** Sits in a wall and shoots across to the other one. While its point is in a wall, he can bounce on it. */
+class Pushpin extends Mob {
+  protected touchHurts = 'attack' as const;
+  protected lightness = 0;
+  private home = this.y;
+  private stuck = this.findWall();
+
+  private findWall(): boolean {
+    this.fly();
+    const col = Math.floor(this.x / TILE);
+    this.facing = cellAt(col + 1, Math.floor((this.y - 11) / TILE)) === '#' ? 1 : -1;
+    this.placeAt((col + (this.facing > 0 ? 1 : 0)) * TILE - (this.facing * this.bodyW) / 2, this.y);
+    return true;
+  }
+
+  protected think(): void {
+    const { body, facing } = this;
+    const { player } = this.arena;
+    const arrived = facing > 0 ? body.blocked.right : body.blocked.left;
+    switch (this.state) {
+      case 'calm': {
+        body.setVelocity(0, 0);
+        const across = (player.x - this.x) * -facing;
+        if (!player.alive || across < 0 || across > 170 || Math.abs(player.middle.y - (this.y - 11)) > 70) return;
+        // Pulls itself out and turns around.
+        this.stuck = false;
+        this.facing = -facing;
+        dust(this.scene, this.x - this.facing * 14, this.y - 11, 3);
+        this.become('ready', 0.5);
+        break;
+      }
+      case 'ready':
+        // Takes aim along the wall, ahead of him while he slides down, then holds still for a moment.
+        if (this.timer > 0.18) {
+          const slide = Phaser.Math.Clamp(player.body.velocity.y, -MOVE.wallSlideSpeed, MOVE.wallSlideSpeed);
+          const aim = player.middle.y + 11 + slide * 0.35;
+          this.flyTo(this.x, Phaser.Math.Clamp(aim, this.home - 70, this.home + 70), 0, 170);
+        } else {
+          body.setVelocity(0, 0);
+        }
+        if (this.timer <= 0) this.become('attack', 1.5);
+        break;
+      case 'attack':
+      case 'thrown':
+        body.setVelocity(facing * (this.state === 'thrown' ? 620 : 450), 0);
+        if (!arrived && this.timer > 0) return;
+        body.setVelocity(0, 0);
+        this.stuck = arrived;
+        dust(this.scene, this.x + facing * 14, this.y - 11, 4);
+        // Sent back by a parry, it sits deep in the wall for a while.
+        if (this.state === 'thrown') this.become('dizzy', 3);
+        else this.become('rest', 1);
+        break;
+      default:
+        body.setVelocity(0, 0);
+        if (this.timer <= 0) this.become('calm');
+    }
+  }
+
+  protected struck(strike: Strike, away: number): void {
+    if (strike.aim === 'down' && this.stuck) dust(this.scene, this.x, this.y - 22, 3);
+    else super.struck(strike, away);
+  }
+
+  /** Nothing stops it before the wall. */
+  protected afterHit(): void {}
+
+  protected parried(player: Player): void {
+    this.facing = this.x < player.x ? -1 : 1;
+    this.become('thrown', 1.5);
+  }
+}
+
+/** How far from its needle the compass draws. */
+const CIRCLE = 118;
+/** Seconds it needs for half a circle. */
+const SWEEP_TIME = 0.5;
+
+/** Plants its needle and draws half a circle around itself. The pencil hurts, close to the needle it is safe. */
+class Compass extends Mob {
+  protected touchHurts = 'attack' as const;
+  protected lightness = 0.3;
+  private home = this.x;
+  /** Where its pencil is, seen from its needle while it faces right. */
+  private tip: Pt = { x: 38, y: 0 };
+  private age = 0;
+  /** How long it has been drawing its half circle. */
+  private drawing = 0;
+  private legs = this.arena.add.container(0, 0);
+  private needle = this.arena.add.image(0, 0, compassPart(this.arena, 'needle')).setOrigin(0.1, 0.5);
+  private pencil = this.arena.add.image(0, 0, compassPart(this.arena, 'pencil')).setOrigin(0.1, 0.5);
+  private head = this.arena.add.image(0, 0, compassPart(this.arena, 'head')).setOrigin(0.5, 0.6).setScale(1 / RES);
+  private alarm = this.arena.add.image(0, 0, compassPart(this.arena, 'warning')).setOrigin(0.5, 1).setScale(1 / RES);
+
+  protected think(dt: number): void {
+    const { body } = this;
+    this.age += dt;
+    switch (this.state) {
+      case 'calm':
+        this.wander(32, this.home, 2.5 * TILE);
+        // Walks by opening and closing its legs.
+        this.tip = { x: 37 + Math.sin(this.age * 7) * 9, y: 0 };
+        if (!body.blocked.down || this.distanceToPlayer() > 150) return;
+        this.facePlayer();
+        this.become('ready', 0.6);
+        break;
+      case 'ready':
+        body.setVelocityX(0);
+        this.tip = { x: Phaser.Math.Linear(this.tip.x, CIRCLE, 0.16), y: 0 };
+        if (this.timer > 0) return;
+        this.drawing = 0;
+        this.become('attack');
+        break;
+      case 'attack': {
+        body.setVelocityX(0);
+        this.drawing += dt;
+        const turn = Phaser.Math.Easing.Quadratic.InOut(Math.min(1, this.drawing / SWEEP_TIME)) * Math.PI;
+        this.tip = { x: Math.cos(turn) * CIRCLE, y: -Math.sin(turn) * CIRCLE };
+        pencilMark(this.scene, this.x + this.facing * this.tip.x, this.y + this.tip.y, Math.PI / 2 - turn * this.facing);
+        if (this.drawing < SWEEP_TIME) return;
+        // Its pencil is behind it now, so it turns around.
+        this.facing = -this.facing;
+        this.tip = { x: CIRCLE, y: 0 };
+        this.become('rest', 1);
+        break;
+      }
+      default:
+        body.setVelocityX(0);
+        this.tip = { x: Phaser.Math.Linear(this.tip.x, 38, 0.1), y: 0 };
+        if (this.timer <= 0) this.become('calm');
+    }
+  }
+
+  protected danger(): Phaser.Geom.Rectangle {
+    const size = 22;
+    return this.dangerArea.setTo(this.x + this.facing * this.tip.x - size / 2, this.y + this.tip.y - size / 2, size, size);
+  }
+
+  /** Its leg comes from the hinge. */
+  protected hitsFrom(): Pt {
+    const hinge = compassHinge(this.tip);
+    return { x: this.x + this.facing * hinge.x, y: this.y + hinge.y };
+  }
+
+  /** It finishes its circle. */
+  protected afterHit(): void {}
+
+  protected parried(player: Player): void {
+    super.parried(player);
+    this.tip = { x: 38, y: 0 };
+  }
+
+  update(delta: number): void {
+    super.update(delta);
+    if (!this.legs.length) {
+      this.legs.add([this.needle, this.pencil, this.head, this.alarm]);
+      this.view.addAt(this.legs, 0);
+    }
+    const dizzy = this.state === 'dizzy';
+    this.picture.setVisible(dizzy);
+    this.legs.setVisible(!dizzy).setPosition(this.picture.x, 0).setAlpha(this.picture.alpha);
+    const hinge = compassHinge(this.tip);
+    const place = (leg: Phaser.GameObjects.Image, end: Pt) =>
+      leg
+        .setPosition(hinge.x, hinge.y)
+        .setRotation(Math.atan2(end.y - hinge.y, end.x - hinge.x))
+        .setScale(Math.hypot(end.x - hinge.x, end.y - hinge.y) / COMPASS_LEG / RES, 1 / RES);
+    place(this.needle, { x: 0, y: 0 });
+    place(this.pencil, this.tip);
+    this.head.setPosition(hinge.x, hinge.y);
+    this.alarm.setPosition(hinge.x, hinge.y - 12).setVisible(this.state === 'ready');
+  }
+}
+
+export const MOB_CLASSES = { scribble: Scribble, inkBottle: InkBottle, eraser: Eraser, crane: Crane, pen: Pen, plane: Plane, fortuneTeller: FortuneTeller, pushpin: Pushpin, compass: Compass };
 
 /** Little stars that go around the head. */
 function dizzyStars(scene: Phaser.Scene, frame: number): string {

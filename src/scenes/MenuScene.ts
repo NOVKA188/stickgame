@@ -17,9 +17,9 @@ const ENTRY_SIZE = 44;
 const entryY = (index: number) => 203 + index * 60;
 const FLIP_MS = 380;
 
-/** The Mobs page has a frame for each kind, three in a row. */
-const FRAME = { width: 184, height: 104 };
-const frameOf = (index: number) => ({ x: LEFT + 10 + (index % 3) * 214, y: 98 + Math.floor(index / 3) * 150 });
+/** The Mobs page has a frame for each kind, five in a row. */
+const FRAME = { width: 122, height: 104 };
+const frameOf = (index: number) => ({ x: LEFT + 2 + (index % 5) * 134, y: 98 + Math.floor(index / 5) * 150 });
 
 /** The main menu: the first pages of the notebook. Every button turns a page. */
 export class MenuScene extends Phaser.Scene {
@@ -163,9 +163,9 @@ export class MenuScene extends Phaser.Scene {
       const { x, y } = frameOf(i);
       const middle = x + FRAME.width / 2;
       if (mobBook.isBeaten(id)) {
-        const picture = this.add.image(middle, y + FRAME.height - 14, mobTexture(this, id, 'walk0', 1.2));
+        const picture = this.add.image(middle, y + FRAME.height - 9, mobTexture(this, id, 'walk0', 1.1));
         this.page.add(picture.setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES));
-        this.page.add(handwriting(this, middle, y + FRAME.height + 27, name, 27, { align: 'center' }));
+        this.page.add(handwriting(this, middle, y + FRAME.height + 26, name, 24, { align: 'center' }));
       } else {
         this.page.add(handwriting(this, middle, y + 78, '?', 70, { align: 'center', dark: 0.75 }));
       }

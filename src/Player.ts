@@ -433,7 +433,7 @@ export class Player extends Actor {
     this.parryBuffer = this.swinging = this.landing = 0;
     this.parrying = PARRY.window;
     this.parryAim = this.aim();
-    if (this.direction() !== 0) this.facing = this.direction();
+    this.turnToAim();
   }
 
   private run(dt: number, direction: number): void {
@@ -537,7 +537,7 @@ export class Player extends Actor {
     this.swings++;
     const aim = this.aim();
     this.strikeAim = aim === 'down' && this.grounded ? 'side' : aim;
-    if (this.direction() !== 0) this.facing = this.direction();
+    this.turnToAim();
     this.blocked = 0;
     this.landing = 0;
   }
@@ -546,6 +546,12 @@ export class Player extends Actor {
   private aim(): Aim {
     if (this.isDown('up')) return 'up';
     return this.isDown('down') ? 'down' : 'side';
+  }
+
+  /** A and D turn him. Hanging on a wall he turns away from it, nothing can come out of the wall. */
+  private turnToAim(): void {
+    if (this.clinging) this.facing = -this.wall;
+    else if (this.direction() !== 0) this.facing = this.direction();
   }
 
   private blade(): Blade & { damage: number } {

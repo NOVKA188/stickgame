@@ -44,6 +44,15 @@ export function speedLine(scene: Phaser.Scene, x: number, y: number): void {
   scene.tweens.add({ targets: image, alpha: 0, scaleX: 0.3 / RES, duration: 260, onComplete: () => image.destroy() });
 }
 
+/** A short stroke that a pencil leaves on the page. It fades after a while. */
+export function pencilMark(scene: Phaser.Scene, x: number, y: number, angle: number): void {
+  const key = drawnTexture(scene, 'pencil-mark', 26, 10, (pencil) =>
+    pencil.stroke([{ x: 3, y: 5 }, { x: 23, y: 5 }], { width: 2.4, dark: 1.3, wobble: 0.5, taper: false }),
+  );
+  const image = scene.add.image(x, y, key).setScale(1 / RES).setRotation(angle);
+  scene.tweens.add({ targets: image, alpha: 0, delay: 450, duration: 600, onComplete: () => image.destroy() });
+}
+
 /** A worn out verb snaps in two, and the halves drop. */
 export function snapWord(scene: Phaser.Scene, x: number, y: number, word: Word): void {
   for (const side of [-1, 1]) {

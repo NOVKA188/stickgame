@@ -202,6 +202,142 @@ function drawPlane(pencil: Pencil, pose: MobPose, ctx: CanvasRenderingContext2D)
   if (pose === 'ready') warning(pencil, 14, -44);
 }
 
+/** A folded paper fortune teller, seen from the side: two jaws that open to the right. */
+function drawFortuneTeller(pencil: Pencil, pose: MobPose, ctx: CanvasRenderingContext2D): void {
+  if (pose === 'dizzy') {
+    // Turned inside out: a flat square with its corners folded in.
+    const corners = [{ x: 0, y: -52 }, { x: 28, y: -24 }, { x: 0, y: 4 }, { x: -28, y: -24 }];
+    sheet(pencil, corners);
+    const crease = { width: 1.6, dark: 0.8, wobble: 0.4 };
+    corners.forEach((corner, i) => pencil.stroke([between(corner, corners[(i + 1) % 4], 0.5), between(corners[(i + 1) % 4], corners[(i + 2) % 4], 0.5)], crease));
+    pencil.stroke([corners[1], corners[3]], crease);
+    face(pencil, 0, -27, 'dizzy', 7);
+    return;
+  }
+  const open = { ready: 0.6, attack: 0.78, rest: 0.42 }[pose as string] ?? [0, 0.05, 0.1, 0.05][stepOf(pose)];
+  const back = { x: -21, y: -23 };
+  const tipOf = (way: number): Pt => ({ x: back.x + Math.cos(open) * 45, y: back.y + way * Math.sin(open) * 45 });
+  if (open > 0.2) {
+    const inside = [back, tipOf(-1), tipOf(1)];
+    pencil.fillShape([...inside, back]);
+    for (let t = 0.12; t < 0.86; t += 0.09) pencil.stroke([between(back, inside[1], t), between(back, inside[2], t)], { width: 2.6, dark: 1.2, wobble: 0.5 });
+  }
+  for (const way of [1, -1]) {
+    ctx.save();
+    ctx.translate(back.x, back.y);
+    ctx.rotate(way * open);
+    if (open > 0.2) for (const x of [14, 24, 34]) sheet(pencil, [{ x: x - 5, y: way }, { x: x + 5, y: way }, { x, y: -way * 8 }]);
+    const [corner, top, tip] = [{ x: -3, y: way * 19 }, { x: 23, y: way * 23 }, { x: 45, y: 0 }];
+    sheet(pencil, [{ x: 0, y: 0 }, corner, top, tip]);
+    pencil.stroke([{ x: 0, y: 0 }, top], { width: 1.6, dark: 0.9, wobble: 0.4 });
+    if (way > 0) for (const [x, y] of [[21, 9], [27, 13], [29, 7]]) pencil.loop(x, y, 1.6, { width: 2, dark: 1.3 });
+    else face(pencil, 20, -10, 'angry', 5.2);
+    ctx.restore();
+  }
+  if (pose === 'ready') warning(pencil, -14, -52);
+}
+
+/** A pushpin that points to the right. In a wall, the end of its needle is hidden. */
+function drawPushpin(pencil: Pencil, pose: MobPose): void {
+  const loose = pose === 'ready' || pose === 'attack';
+  const line = { ...PAPER_LINE, width: 2.4 };
+  for (const y of [-11.8, -11, -10.2]) pencil.stroke([{ x: 5, y }, { x: loose ? 27 : 15.5, y: loose ? -11 : y }], { width: 1.8, dark: 1.6, wobble: 0.1 });
+  const plate = (x0: number, x1: number, half: number, shaded: boolean) => {
+    const shape = [{ x: x0, y: -11 - half }, { x: x1, y: -11 - half }, { x: x1, y: -11 + half }, { x: x0, y: -11 + half }];
+    pencil.fillShape([...shape, shape[0]]);
+    if (shaded) for (let x = x0 + 1.5; x < x1; x += 2.2) pencil.stroke([{ x, y: -11 - half }, { x, y: -11 + half }], { width: 2, dark: 1, wobble: 0.3 });
+    shape.forEach((point, i) => pencil.stroke([point, shape[(i + 1) % 4]], line));
+  };
+  plate(-9, 3, 7, false);
+  plate(2, 7, 10, true);
+  plate(-15, -8, 13, true);
+  face(pencil, -3, -12, moodOf(pose), 4.4);
+  if (pose === 'ready') warning(pencil, -4, -30);
+  if (pose === 'attack') speedLines(pencil, [[-20, -20, 12], [-20, -11, 18], [-20, -2, 12]]);
+}
+
+/** Length of a leg of the compass. */
+export const COMPASS_LEG = 72;
+
+/** Where the hinge of the compass is while its needle stands at 0,0 and its pencil is at `tip`. */
+export function compassHinge(tip: Pt): Pt {
+  const half = Math.hypot(tip.x, tip.y) / 2;
+  const angle = Math.atan2(-tip.y, tip.x);
+  // It turns like a real one: seen from the side, its legs line up when the pencil is right above the needle.
+  const bend = Math.sqrt(Math.max(0, COMPASS_LEG ** 2 - half ** 2)) * Math.cos(angle);
+  return { x: half * Math.cos(angle) - Math.sin(angle) * bend, y: -half * Math.sin(angle) - Math.cos(angle) * bend };
+}
+
+/** A leg from its hinge at 0,0 to its end at COMPASS_LEG,0. */
+function drawCompassLeg(pencil: Pencil, writes: boolean): void {
+  const line = { ...PAPER_LINE, width: 2.2 };
+  const end = writes ? 44 : 56;
+  const shape = [{ x: 0, y: -4 }, { x: end, y: -3 }, { x: end, y: 3 }, { x: 0, y: 4 }];
+  pencil.fillShape([...shape, shape[0]]);
+  shape.forEach((point, i) => pencil.stroke([point, shape[(i + 1) % 4]], line));
+  if (!writes) {
+    for (const y of [-1, 0, 1]) pencil.stroke([{ x: end, y }, { x: COMPASS_LEG, y: 0 }], { width: 2, dark: 1.7, wobble: 0.1 });
+    return;
+  }
+  // The clamp, and a short pencil in it.
+  const stub = [{ x: 38, y: -5 }, { x: 60, y: -5 }, { x: COMPASS_LEG, y: 0 }, { x: 60, y: 5 }, { x: 38, y: 5 }];
+  pencil.fillShape([...stub, stub[0]]);
+  stub.forEach((point, i) => pencil.stroke([point, stub[(i + 1) % 5]], line));
+  pencil.stroke([{ x: 60, y: -5 }, { x: 60, y: 5 }], line);
+  for (const y of [-1.4, 0, 1.4]) pencil.stroke([{ x: 66, y }, { x: COMPASS_LEG, y: 0 }], { width: 2.6, dark: 1.8, wobble: 0 });
+  for (let x = 41; x < 59; x += 3) pencil.stroke([{ x, y: -4 }, { x: x + 2, y: 4 }], { width: 1.8, dark: 0.8, wobble: 0.2 });
+}
+
+/** The hinge at 0,0 with its face and the handle on top. */
+function drawCompassHead(pencil: Pencil, mood: Mood): void {
+  const handle = [{ x: -3.5, y: -10 }, { x: -3.5, y: -23 }, { x: 3.5, y: -23 }, { x: 3.5, y: -10 }];
+  pencil.fillShape([...handle, handle[0]]);
+  for (let y = -21; y < -11; y += 2.6) pencil.stroke([{ x: -3, y }, { x: 3, y }], { width: 1.8, dark: 0.9, wobble: 0.2 });
+  pencil.stroke(handle, PAPER_LINE);
+  pencil.fillShape(oval(0, 0, 13, 12));
+  pencil.stroke(oval(0, 0, 13, 12, 1.2), { width: 2.4, dark: 1.4, wobble: 0.4 });
+  face(pencil, 1.5, 0, mood, 5.4);
+}
+
+function drawCompass(pencil: Pencil, pose: MobPose, ctx: CanvasRenderingContext2D): void {
+  const flat = pose === 'dizzy';
+  if (!flat) {
+    // Only the Mobs page shows it standing like this, in the game its parts move. Made to fit the frame there.
+    ctx.scale(0.84, 0.84);
+    ctx.translate(-19, 0);
+  }
+  const hinge = flat ? { x: 0, y: -13 } : compassHinge({ x: 38, y: 0 });
+  const ends = flat ? [{ x: -51, y: -2 }, { x: 51, y: -2 }] : [{ x: 0, y: 0 }, { x: 38, y: 0 }];
+  ends.forEach((end, i) => {
+    ctx.save();
+    ctx.translate(hinge.x, hinge.y);
+    ctx.rotate(Math.atan2(end.y - hinge.y, end.x - hinge.x));
+    // Flat on the ground they point towards us a bit, so they look shorter.
+    ctx.scale(Math.hypot(end.x - hinge.x, end.y - hinge.y) / COMPASS_LEG, 1);
+    drawCompassLeg(pencil, i === 1);
+    ctx.restore();
+  });
+  ctx.save();
+  ctx.translate(hinge.x, hinge.y);
+  drawCompassHead(pencil, moodOf(pose));
+  ctx.restore();
+}
+
+/** The compass in pieces, for when its legs move. */
+export function compassPart(scene: Phaser.Scene, part: 'needle' | 'pencil' | 'head' | 'warning'): string {
+  return drawnTexture(scene, `compass:${part}`, 90, 60, (pencil, ctx) => {
+    if (part === 'head') {
+      ctx.translate(45, 36);
+      drawCompassHead(pencil, 'angry');
+    } else if (part === 'warning') {
+      warning(pencil, 45, 40);
+    } else {
+      ctx.translate(9, 30);
+      drawCompassLeg(pencil, part === 'pencil');
+    }
+  });
+}
+
 /** Lines behind something fast, each as [x, y, length]. */
 function speedLines(pencil: Pencil, lines: [number, number, number][]): void {
   for (const [x, y, length] of lines) pencil.stroke([{ x, y }, { x: x - length, y }], { width: 1.8, dark: 0.9 });
@@ -214,6 +350,9 @@ const DRAWINGS: Record<MobId, (pencil: Pencil, pose: MobPose, ctx: CanvasRenderi
   crane: drawCrane,
   pen: drawPen,
   plane: drawPlane,
+  fortuneTeller: drawFortuneTeller,
+  pushpin: drawPushpin,
+  compass: drawCompass,
 };
 
 const stepOf = (pose: MobPose) => (pose.startsWith('walk') ? Number(pose.slice(4)) : 0);
