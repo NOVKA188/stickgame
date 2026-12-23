@@ -76,8 +76,8 @@ export class Player extends Actor {
   private shock?: { swing: number; left: number };
   private floating = false;
   private strikeAim: Aim = 'side';
-  /** Where his parry points, or pointed last. */
-  parryAim: Aim = 'side';
+  /** Where the last hit came from that he blocked. */
+  private blockedFrom: Pt = { x: 0, y: 0 };
   private lockWay = 1;
   private wallSpeed = 0;
   /** The speed he had when this step began. */
@@ -115,7 +115,7 @@ export class Player extends Actor {
       .sprite(0, 0, STICKMAN_KEY)
       .setOrigin(STICKMAN_ORIGIN.x, STICKMAN_ORIGIN.y)
       .setScale(1 / RES);
-    this.guard = scene.add.image(0, -38, guardTexture(scene)).setOrigin(0, 0.5).setScale(1 / RES).setVisible(false);
+    this.guard = scene.add.image(0, -38, guardTexture(scene)).setScale(1 / RES).setVisible(false);
     this.view.add([this.held, this.openUmbrella, this.figure, this.swoosh, this.guard, this.spikes]);
     this.holdNoun();
     words.on('change', this.holdNoun, this);
@@ -222,10 +222,12 @@ export class Player extends Actor {
     return { x: this.x, y: this.y - 38 };
   }
 
-  /** The spot in front of his guard, for the sparks of a block. */
+  /** The spot where his guard stopped the last hit, for the sparks. */
   get guardPoint(): Pt {
-    const way = this.wayOf(this.parryAim);
-    return { x: this.middle.x + way.x * 26, y: this.middle.y + way.y * 34 };
+    const { x, y } = this.middle;
+    const [dx, dy] = [this.blockedFrom.x - x, this.blockedFrom.y - y];
+    const distance = Math.hypot(dx, dy) || 1;
+    return { x: x + (dx / distance) * 30, y: y + (dy / distance) * 34 };
   }
 
   private wayOf(aim: Aim): Pt {
@@ -235,16 +237,19 @@ export class Player extends Actor {
   /** Something hits him from this spot. Tells whether he parried it, his umbrella kept it off, he was hurt, or could not be hurt. */
   takeHit(from: Pt): 'parried' | 'blocked' | 'hurt' | 'safe' {
     if (!this.alive || this.safe > 0) return 'safe';
-    if (this.floating && this.guards(from, 'up')) {
+    if (this.floating && this.isAbove(from)) {
       this.staySafe(0.3, false);
       spark(this.scene, this.x, this.y - 125, 0.7);
       return 'blocked';
     }
-    if (this.parrying > 0 && this.guards(from, this.parryAim)) {
+    if (this.parrying > 0) {
       this.parrying = 0;
       this.blocked = 0.2;
+      this.blockedFrom = from;
+      // He looks at what he blocked, unless he is told to look the other way.
+      if (this.direction() === 0 && Math.abs(from.x - this.x) > 6) this.facing = from.x < this.x ? -1 : 1;
       this.staySafe(PARRY.safeTime, false);
-      if (!this.grounded) this.launch();
+      if (!this.grounded) this.throwUp(LAUNCH_SPEED);
       return 'parried';
     }
     this.loseLetter();
@@ -261,26 +266,11 @@ export class Player extends Actor {
     return 'hurt';
   }
 
-  /** Whether a guard on this side points roughly at this spot. */
-  private guards(from: Pt, aim: Aim): boolean {
+  /** Whether his open umbrella is between him and this spot. */
+  private isAbove(from: Pt): boolean {
     const dx = from.x - this.middle.x;
     const dy = from.y - this.middle.y;
-    const distance = Math.hypot(dx, dy);
-    const way = this.wayOf(aim);
-    return distance < 14 || (dx * way.x + dy * way.y) / distance >= Math.cos(Phaser.Math.DegToRad(PARRY.spread));
-  }
-
-  /** A block in the air throws him away from it. */
-  private launch(): void {
-    const way = this.wayOf(this.parryAim);
-    this.jumping = false;
-    this.canDive = true;
-    if (way.y > 0) this.body.setVelocityY(-LAUNCH_SPEED);
-    else if (way.y < 0) this.body.setVelocityY(MOVE.maxFallSpeed);
-    else {
-      this.body.setVelocity(-way.x * PARRY.launchSpeed, -330);
-      this.holdCourse(-way.x);
-    }
+    return -dy / (Math.hypot(dx, dy) || 1) >= Math.cos(Phaser.Math.DegToRad(FLOAT.covers));
   }
 
   /** His strike down hit something that can carry him. */
@@ -292,7 +282,7 @@ export class Player extends Actor {
     this.staySafe(Math.max(this.safe, 0.1), this.blinking);
   }
 
-  /** Something under him throws him high up. */
+  /** Something throws him high up. */
   throwUp(speed: number): void {
     this.body.setVelocityY(-speed);
     this.jumping = false;
@@ -303,6 +293,12 @@ export class Player extends Actor {
   private holdCourse(way: number): void {
     this.lock = MOVE.wallJumpLock;
     this.lockWay = way;
+  }
+
+  /** His whole health word is written again. */
+  heal(): void {
+    this.health = HEALTH.word.length;
+    this.showHealth();
   }
 
   loseLetter(): void {
@@ -549,7 +545,7 @@ export class Player extends Actor {
     return [-1, 1].some((way) => cellAt(Math.floor((this.now.x + way * (BODY_W / 2 - 1)) / TILE), row) !== '.');
   }
 
-  /** Right mouse button, aimed the same way. */
+  /** Right mouse button. It blocks everything around him, only the moment has to be right. */
   private parry(dt: number): void {
     this.parryBuffer -= dt;
     this.parryRest -= dt;
@@ -560,7 +556,6 @@ export class Player extends Actor {
     if (this.parryBuffer <= 0 || this.parrying > 0 || this.parryRest > 0 || this.low || !this.inControl()) return;
     this.parryBuffer = this.swinging = this.landing = 0;
     this.parrying = PARRY.window;
-    this.parryAim = this.aim();
     this.turnToAim();
   }
 
@@ -809,7 +804,7 @@ export class Player extends Actor {
     this.thrown?.update(this.blend);
     const progress = this.swingProgress();
     this.swoosh.setVisible(progress > 0.4 && progress < 1 && this.noun() !== 'boomerang').setAngle({ side: 0, up: -57, down: 123 }[this.strikeAim]);
-    this.guard.setVisible(this.parrying > 0).setAngle({ side: 0, up: -90, down: 90 }[this.parryAim]);
+    this.guard.setVisible(this.parrying > 0).setRotation(this.scene.time.now / 90);
   }
 
   /** 0 at the start of a swing, 1 at the end or when not swinging. */
@@ -822,7 +817,7 @@ export class Player extends Actor {
     if (!this.alive) return this.grounded ? 'dead' : 'hurt';
     if (this.low) return 'slide';
     if (this.knocked > 0) return 'hurt';
-    if (this.parrying > 0 || this.blocked > 0) return ({ side: 'parry', up: 'parryUp', down: 'parryDown' } as const)[this.parryAim];
+    if (this.parrying > 0 || this.blocked > 0) return 'parry';
     if (this.swinging > 0) {
       if (this.strikeAim === 'down') return 'swingDown';
       if (this.strikeAim === 'up') return this.grounded ? 'swingUp' : 'airSwingUp';
@@ -878,15 +873,17 @@ function spikesTexture(scene: Phaser.Scene): string {
   });
 }
 
-/** A bent pencil line that shows which side he guards. Drawn for the right side, then turned. */
+/** Bent pencil lines all around him while he guards. */
 function guardTexture(scene: Phaser.Scene): string {
-  return drawnTexture(scene, 'guard', 60, 80, (pencil) => {
-    for (const [radius, dark] of [[44, 1.3], [50, 0.8]]) {
-      const points = Array.from({ length: 13 }, (_, i) => {
-        const angle = ((i - 6) / 6) * 0.75;
-        return { x: Math.cos(angle) * radius, y: 40 + Math.sin(angle) * radius };
-      });
-      pencil.stroke(points, { width: 2.2, dark, wobble: 0.5 });
+  return drawnTexture(scene, 'guard', 120, 120, (pencil) => {
+    for (let k = 0; k < 4; k++) {
+      for (const [radius, dark] of [[45, 1.3], [51, 0.8]]) {
+        const points = Array.from({ length: 13 }, (_, i) => {
+          const angle = (k + 0.5) * (Math.PI / 2) + ((i - 6) / 6) * 0.6;
+          return { x: 60 + Math.cos(angle) * radius, y: 60 + Math.sin(angle) * radius };
+        });
+        pencil.stroke(points, { width: 2.2, dark, wobble: 0.5 });
+      }
     }
   });
 }

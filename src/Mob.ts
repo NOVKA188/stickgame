@@ -3,11 +3,12 @@ import { Actor } from './Actor';
 import { ADJECTIVES, MOVE, PARRY, RES, TILE } from './config';
 import { dust, pencilMark, spark } from './effects';
 import { cellAt } from './level';
-import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, type MobPose } from './mobArt';
-import { mobBook, type MobKind } from './mobs';
+import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, warningMarks, type MobPose } from './mobArt';
+import { mobBook, type BossId, type MobId, type MobKind } from './mobs';
 import { drawGlue } from './nounArt';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
+import { inkBlot, type ShotPlan } from './Shot';
 import type { Strike } from './strike';
 import { drawnTexture } from './ui';
 
@@ -17,7 +18,7 @@ export interface Arena extends Phaser.Scene {
   readonly mobs: readonly Mob[];
   /** Stops time for a moment, so a hit feels like a hit. */
   freeze(ms: number): void;
-  shoot(from: Mob, x: number, y: number): void;
+  shoot(from: Mob, plan: ShotPlan): void;
 }
 
 /**
@@ -25,7 +26,7 @@ export interface Arena extends Phaser.Scene {
  * rest: catching breath after it. dizzy: after a parry, cannot do anything and hits count double.
  * thrown: a parry turned it into something that flies at other enemies.
  */
-type State = 'calm' | 'ready' | 'attack' | 'rest' | 'dizzy' | 'thrown';
+export type State = 'calm' | 'ready' | 'attack' | 'rest' | 'dizzy' | 'thrown';
 
 /** What all enemies share: taking hits, being parried, and hurting him by touch. */
 export abstract class Mob extends Actor {
@@ -39,12 +40,16 @@ export abstract class Mob extends Actor {
   protected touchHurts: 'always' | 'attack' | 'never' = 'always';
   /** Share of the push it feels when hit. */
   protected lightness = 1;
+  /** A hit interrupts what it is doing for a moment. */
+  protected flinches = true;
+  /** How many times harder hits are while it is dizzy. */
+  protected dizzyDamage = 2;
   /** Sinks slowly while it is dizzy. */
   protected sinks = false;
   private flies = false;
   /** How far the drawing is turned, in radians, seen while it faces right. */
   protected lean = 0;
-  private health: number;
+  protected health: number;
   protected hurtTime = 0;
   /** The last swings that hit it. */
   private hitBy: number[] = [];
@@ -54,7 +59,7 @@ export abstract class Mob extends Actor {
   protected dangerArea = new Phaser.Geom.Rectangle();
   private walked = 0;
   protected picture: Phaser.GameObjects.Image;
-  private stars: Phaser.GameObjects.Image;
+  protected stars: Phaser.GameObjects.Image;
 
   constructor(
     protected arena: Arena,
@@ -98,13 +103,13 @@ export abstract class Mob extends Actor {
       this.body.setVelocityX(this.body.velocity.x * 0.88);
       if (this.sinks) this.body.setVelocityY(50);
       if (this.timer <= 0) this.become('calm');
-    } else if (this.hurtTime <= 0) {
+    } else if (this.hurtTime <= 0 || !this.flinches) {
       this.think(dt);
     }
 
     this.takeStrikes();
     const { player } = this.arena;
-    if (this.gone || this.hurtTime > 0 || this.state === 'dizzy' || this.state === 'thrown') return;
+    if (this.gone || (this.hurtTime > 0 && this.flinches) || this.state === 'dizzy' || this.state === 'thrown') return;
     const hurts = this.touchHurts === 'always' || (this.touchHurts === 'attack' && this.state === 'attack');
     if (hurts && this.touchesPlayer()) this.bump(player);
   }
@@ -116,10 +121,15 @@ export abstract class Mob extends Actor {
       if (this.gone || this.hitBy.includes(strike.swing) || !this.touches(strike.left, strike.top, strike.right, strike.bottom)) continue;
       this.hitBy = [strike.swing, ...this.hitBy].slice(0, 5);
       this.struck(strike, this.x < strike.fromX ? -1 : 1);
-      if (strike.sticky && this.state !== 'thrown') this.glued = ADJECTIVES.stickyTime;
+      if (strike.sticky && this.state !== 'thrown') this.stick(ADJECTIVES.stickyTime);
       if (strike.aim === 'down' && strike.carries) player.bounce();
       this.arena.freeze(45);
     }
+  }
+
+  /** Glue holds it for this long. */
+  protected stick(time: number): void {
+    this.glued = time;
   }
 
   /** `away` is the side it is on. */
@@ -134,7 +144,7 @@ export abstract class Mob extends Actor {
     return this.dangerArea.setTo(body.x, body.y, body.width, body.height);
   }
 
-  /** Where its hit comes from. He has to parry in that direction. */
+  /** Where its hit comes from. */
   protected hitsFrom(): Pt {
     const { centerX: x, centerY: y } = this.danger();
     return { x, y };
@@ -177,10 +187,15 @@ export abstract class Mob extends Actor {
     this.body.setVelocity(away * 210 * this.lightness, -150 * this.lightness);
   }
 
+  /** Something of its own hit it on the head. */
+  stun(): void {
+    this.become('dizzy', PARRY.dizzyTime);
+  }
+
   /** `push` is how fast, and which way, the hit throws it. */
   takeDamage(amount: number, push: Pt): void {
     if (this.gone) return;
-    this.health -= this.state === 'dizzy' ? amount * 2 : amount;
+    this.health -= this.state === 'dizzy' ? amount * this.dizzyDamage : amount;
     const middle = this.y - this.bodyH / 2;
     spark(this.scene, this.x, middle, 0.8);
     if (this.health <= 0) {
@@ -249,6 +264,13 @@ export abstract class Mob extends Actor {
 
   update(delta: number): void {
     super.update(delta);
+    this.draw(delta);
+    this.glue.setVisible(this.glued > 0);
+    this.stars.setVisible(this.state === 'dizzy').setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
+  }
+
+  /** Shows what it is doing. */
+  protected draw(_delta: number): void {
     this.picture.setTexture(mobTexture(this.scene, this.kind.id, this.pose()));
     // Shakes when hit, and trembles before an attack.
     const shake = this.hurtTime > 0 ? 4 : this.state === 'ready' ? 1.2 : 0;
@@ -258,8 +280,6 @@ export abstract class Mob extends Actor {
       .setRotation(this.lean)
       .setPosition(Math.sin(this.scene.time.now / 11) * shake - Math.sin(this.lean) * middle, (Math.cos(this.lean) - 1) * middle)
       .setAlpha(this.hurtTime > 0 ? 0.55 : 1);
-    this.glue.setVisible(this.glued > 0);
-    this.stars.setVisible(this.state === 'dizzy').setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
   }
 }
 
@@ -309,7 +329,7 @@ class InkBottle extends Mob {
       case 'ready':
         if (this.timer > 0) return;
         this.become('attack', 0.2);
-        this.arena.shoot(this, this.x, this.y - 40);
+        this.arena.shoot(this, inkBlot(this.scene, this.x, this.y - 40, this.arena.player.middle));
         break;
       default:
         if (this.timer > 0) return;
@@ -423,7 +443,7 @@ class Crane extends Mob {
   }
 }
 
-/** Presses itself down and shoots straight up. Parried from above, it throws him very high. */
+/** Presses itself down and shoots straight up. Parried while he is above it, it throws him very high. */
 class Pen extends Mob {
   protected touchHurts = 'attack' as const;
   protected lightness = 0;
@@ -469,7 +489,7 @@ class Pen extends Mob {
 
   protected parried(player: Player): void {
     this.drop('dizzy', PARRY.dizzyTime);
-    if (player.parryAim === 'down') player.throwUp(PEN_THROW);
+    if (player.y < this.y - this.bodyH / 2) player.throwUp(PEN_THROW);
   }
 
   protected pose(): MobPose {
@@ -480,7 +500,7 @@ class Pen extends Mob {
 /** Speed upwards from a parried pen: about 7 tiles above where he was hit. */
 const PEN_THROW = 980;
 
-/** Glides back and forth high up and dives at him. A parry upwards sends it off to hit another enemy. */
+/** Glides back and forth high up and dives at him. A parry sends it off to hit another enemy. */
 class Plane extends Mob {
   protected touchHurts = 'attack' as const;
   private home = { x: this.x, y: this.y };
@@ -514,7 +534,6 @@ class Plane extends Mob {
         if (this.timer > 0) return;
         this.facePlayer();
         const { x, y } = player.middle;
-        // Always steep, so a parry upwards is the right answer.
         const steep = Phaser.Math.Clamp(Math.atan2(y - (this.y - 16), Math.abs(x - this.x)), 0.96, 1.4);
         this.become('attack', 0.9);
         this.stuck = false;
@@ -539,14 +558,18 @@ class Plane extends Mob {
   }
 
   protected parried(player: Player): void {
-    this.way = this.facing = player.facing;
+    const target = this.nearestTarget();
+    this.way = this.facing = target ? Math.sign(target.x - this.x) || 1 : player.facing;
     this.become('thrown', LOOP_TIME);
   }
 
   /** One loop, then straight on, or at an enemy in front of it, until it hits something. */
   private soar(): void {
     let turn = Math.max(0, this.timer / LOOP_TIME) * Math.PI * 2;
-    if (this.timer <= 0 && this.course === undefined) this.course = this.findCourse();
+    if (this.timer <= 0 && this.course === undefined) {
+      const target = this.nearestTarget(this.way);
+      this.course = target ? this.steepness(target) : 0;
+    }
     turn += this.course ?? 0;
     this.body.setVelocity(this.way * Math.cos(turn) * 520, Math.sin(turn) * 520);
     this.lean = turn;
@@ -559,18 +582,18 @@ class Plane extends Mob {
     if (hit || !this.body.blocked.none || this.timer < -3) this.takeDamage(99, { x: 0, y: 0 });
   }
 
-  /** How steep it flies, in radians: at the nearest enemy that is roughly in front. */
-  private findCourse(): number {
-    let nearest = 500;
-    let course = 0;
-    for (const mob of this.arena.mobs) {
-      const ahead = (mob.x - this.x) * this.way;
-      const steep = Math.atan2(mob.y - 18 - (this.y - 16), ahead);
-      if (mob === this || mob.gone || ahead < 20 || ahead > nearest || Math.abs(steep) > 0.7) continue;
-      nearest = ahead;
-      course = steep;
-    }
-    return course;
+  /** The nearest enemy it could fly to, on any side or only on this one. */
+  private nearestTarget(way = 0): Mob | undefined {
+    const far = (mob: Mob) => Math.abs(mob.x - this.x);
+    return this.arena.mobs
+      .filter((mob) => mob !== this && !mob.gone && far(mob) > 20 && far(mob) < 500 && Math.abs(this.steepness(mob)) <= 0.7)
+      .filter((mob) => way === 0 || (mob.x - this.x) * way > 0)
+      .sort((a, b) => far(a) - far(b))[0];
+  }
+
+  /** How steep the way to this enemy is, in radians. */
+  private steepness(mob: Mob): number {
+    return Math.atan2(mob.y - 18 - (this.y - 16), Math.abs(mob.x - this.x));
   }
 
   protected pose(): MobPose {
@@ -759,7 +782,7 @@ class Compass extends Mob {
   private needle = this.arena.add.image(0, 0, compassPart(this.arena, 'needle')).setOrigin(0.1, 0.5);
   private pencil = this.arena.add.image(0, 0, compassPart(this.arena, 'pencil')).setOrigin(0.1, 0.5);
   private head = this.arena.add.image(0, 0, compassPart(this.arena, 'head')).setOrigin(0.5, 0.6).setScale(1 / RES);
-  private alarm = this.arena.add.image(0, 0, compassPart(this.arena, 'warning')).setOrigin(0.5, 1).setScale(1 / RES);
+  private alarm = this.arena.add.image(0, 0, warningMarks(this.arena)).setOrigin(0.5, 1).setScale(1 / RES);
 
   protected think(dt: number): void {
     const { body } = this;
@@ -819,8 +842,8 @@ class Compass extends Mob {
     this.tip = { x: 38, y: 0 };
   }
 
-  update(delta: number): void {
-    super.update(delta);
+  protected draw(delta: number): void {
+    super.draw(delta);
     if (!this.legs.length) {
       this.legs.add([this.needle, this.pencil, this.head, this.alarm]);
       this.view.addAt(this.legs, 0);
@@ -841,7 +864,9 @@ class Compass extends Mob {
   }
 }
 
-export const MOB_CLASSES = { scribble: Scribble, inkBottle: InkBottle, eraser: Eraser, crane: Crane, pen: Pen, plane: Plane, fortuneTeller: FortuneTeller, pushpin: Pushpin, compass: Compass };
+type MobClass = new (arena: Arena, kind: MobKind, x: number, feetY: number) => Mob;
+
+export const MOB_CLASSES: Record<Exclude<MobId, BossId>, MobClass> = { scribble: Scribble, inkBottle: InkBottle, eraser: Eraser, crane: Crane, pen: Pen, plane: Plane, fortuneTeller: FortuneTeller, pushpin: Pushpin, compass: Compass };
 
 /** Little stars that go around the head. */
 function dizzyStars(scene: Phaser.Scene, frame: number): string {

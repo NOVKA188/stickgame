@@ -11,12 +11,13 @@ Before you suggest anything, read these files, because the game changes often:
 - `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts`: the enemies that exist and what the code can already do
 - `src/Player.ts`, `src/config.ts`: what the player can do, with all speeds and times
 - `src/words.ts`: the words he can equip
+- `src/Boss.ts`, `src/Fight.ts`: the bosses at the end of each level, and their room
 - `src/levels.ts`: the levels and how much space there is
 
 What makes a mob good here:
 
 1. **It belongs in a notebook or a pencil case.** Something a student would have, or would doodle in class.
-2. **It asks one new question.** Each mob makes the player use a different move: a direction of attack or parry, a wall jump, a slide, a bounce. Two mobs that are beaten the same way are one mob.
+2. **It asks one new question.** Each mob makes the player use a different move: a strike up or down, a parry, a wall jump, a slide, a bounce. The parry has one button and covers every side, so never ask for a direction of parry. Two mobs that are beaten the same way are one mob.
 3. **It warns before it hurts.** Every attack has a clear pose before it, long enough to react to.
 4. **It can be parried, and the parry does something worth seeing.**
 5. **It rewards skill.** A beginner can get past it slowly, a good player can use it to go faster or higher.
@@ -33,5 +34,7 @@ For each mob, answer with:
 - **Health**, size, and where in a level it belongs
 - **Skilled use**: what a good player can do with it
 - **Risk**: what could make it annoying or unfair, and how to avoid that
+
+A boss is a test of what its level taught. Give it three to five attacks that ask for different answers, a warning of its own for each, a moment after each one when it can be hit, and one change at half health.
 
 End with the ideas in the order you would build them, and why. Say plainly when an idea is weak or too close to an existing mob.

@@ -71,16 +71,13 @@ export const HEALTH = {
   knockTime: 0.22,
 };
 
-/** Right mouse button. A hit during the window is blocked, and the attacker is dizzy or gets it back. */
+/** Right mouse button. A hit during the window is blocked, wherever it comes from, and the attacker is dizzy or gets it back. */
 export const PARRY = {
   window: 0.22,
   /** After a parry that blocked nothing, he cannot parry or attack for this long. */
   rest: 0.32,
-  /** How far off the aim a hit may come from, in degrees. 45 would leave no overlap between two directions. */
-  spread: 68,
-  /** Blocking in the air throws him the other way: this high when he blocks below him, this fast to the side. */
+  /** Blocking in the air throws him this high. */
   launchHeight: 170,
-  launchSpeed: 540,
   /** Nothing can hurt him for this long after blocking a hit. */
   safeTime: 0.4,
   /** How long the attacker is dizzy. Hits on a dizzy enemy count double. */
@@ -157,8 +154,8 @@ export const SLAM = { reach: 88, bigReach: 130, time: 0.1 };
 /** The thrown boomerang. `range` is how far it flies before it turns around. */
 export const BOOMERANG = { speed: 620, range: 235, bigRange: 320, returnSpeed: 640, bouncyTime: 1.3 };
 
-/** Holding Space in the air with the umbrella: how fast he comes down. */
-export const FLOAT = { speed: 95, big: 72, light: 58 };
+/** Holding Space in the air with the umbrella: how fast he comes down, and how far from straight above a hit is still kept off, in degrees. */
+export const FLOAT = { speed: 95, big: 72, light: 58, covers: 68 };
 
 export const COLORS = {
   paper: '#fbf7ec',

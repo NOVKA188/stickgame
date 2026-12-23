@@ -6,11 +6,15 @@ export const WORLD_H = ROWS * TILE;
 
 const SAVE_KEY = 'stickgame.level';
 
+/** The doors of the place where the boss is: the way in, and the way out. */
+export type DoorLetter = '[' | ']';
+
 /** The level he is in. Remembers it in the browser, so Play goes on where he was. */
 class Level {
   index = 0;
   /** Cracked blocks he has broken since the level started. */
   private broken = new Set<string>();
+  private shut = new Set<DoorLetter>();
 
   constructor() {
     // Add ?level=2 to the address to begin there.
@@ -57,8 +61,32 @@ class Level {
     return placesOf('P').sort((a, b) => a.x - b.x);
   }
 
-  mendBlocks(): void {
+  /** The room of the boss, if there is one: the space between its doors, and the height of its floor. */
+  get arena(): { left: number; right: number; floor: number } | undefined {
+    const [entrance, exit] = [placesOf('['), placesOf(']')];
+    if (!entrance.length || !exit.length) return undefined;
+    return { left: entrance[0].x + TILE / 2, right: exit[0].x - TILE / 2, floor: entrance[entrance.length - 1].y };
+  }
+
+  /** The last respawn point before the boss. */
+  get beforeBoss(): { x: number; y: number } | undefined {
+    const { arena } = this;
+    return arena && this.respawns.filter(({ x }) => x < arena.left).pop();
+  }
+
+  /** As it was when he first came here. With a boss waiting, the way out is shut. */
+  reset(boss: boolean): void {
     this.broken.clear();
+    this.shut = new Set(boss ? [']'] : []);
+  }
+
+  setDoor(letter: DoorLetter, shut: boolean): void {
+    if (shut) this.shut.add(letter);
+    else this.shut.delete(letter);
+  }
+
+  isShut(letter: DoorLetter): boolean {
+    return this.shut.has(letter);
   }
 
   breakBlock(col: number, row: number): void {
@@ -85,9 +113,10 @@ export function letterAt(col: number, row: number): string {
   return level.plan.map[row]?.[col] ?? '.';
 }
 
-/** What is at this column and row right now: a cracked block is as solid as any other until it breaks. */
+/** What is at this column and row right now: a cracked block is solid until it breaks, and a door while it is shut. */
 export function cellAt(col: number, row: number): string {
   const letter = letterAt(col, row);
+  if (letter === '[' || letter === ']') return level.isShut(letter) ? '#' : '.';
   if (letter !== 'x') return letter;
   return level.isBroken(col, row) ? '.' : '#';
 }

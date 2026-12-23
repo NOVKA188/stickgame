@@ -1,73 +1,77 @@
 import Phaser from 'phaser';
-import { HEALTH, RES } from '../config';
+import { HEALTH, RES, VIEW_W } from '../config';
+import type { BossHealth } from '../Fight';
 import { tallyWidth, textWidth } from '../pencil';
 import { drawnTexture, paperSlip, tallyImage, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words } from '../words';
 
 const SIZE = 44;
 const PAD = 6;
-/** The line the health word stands on. */
+/** The line both health words stand on. */
 const LINE = 42;
 
-/** On top of the game: his health as a word that gets erased letter by letter, the equipped words, and how often the verb can still be used. */
-export class HudScene extends Phaser.Scene {
-  private letters: Phaser.GameObjects.Image[] = [];
-  private shown = 0;
-  private equipped: Phaser.GameObjects.Image[] = [];
+/** A word that is somebody's health. An eraser takes its letters, the last one first: health, healt, heal, hea, he, h. */
+class HealthWord {
+  private letters: Phaser.GameObjects.Image[];
+  private shown: number;
 
-  constructor() {
-    super('hud');
+  constructor(
+    private scene: Phaser.Scene,
+    private word: string,
+    x: number,
+  ) {
+    this.shown = word.length;
+    this.letters = [...word].map((letter, i) =>
+      scene.add.image(x + textWidth(word.slice(0, i), SIZE) - PAD, LINE - SIZE, letterTexture(scene, letter, i)).setOrigin(0).setScale(1 / RES),
+    );
   }
 
-  create(): void {
-    useViewCoordinates(this);
-    this.equipped = [];
-    this.letters = [...HEALTH.word].map((_, i) =>
-      this.add.image(20 + textWidth(HEALTH.word.slice(0, i), SIZE) - PAD, LINE - SIZE, letterTexture(this, i)).setOrigin(0).setScale(1 / RES),
-    );
-    this.shown = HEALTH.word.length;
-    this.showHealth();
-    this.showEquipped();
-    this.registry.events.on('changedata-health', this.showHealth, this);
-    words.on('change', this.showEquipped, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.registry.events.off('changedata-health', this.showHealth, this);
-      words.off('change', this.showEquipped, this);
+  /** Writes it letter by letter. */
+  write(): void {
+    this.letters.forEach((image, i) => {
+      image.setAlpha(0);
+      this.scene.tweens.add({ targets: image, alpha: 1, delay: 250 + i * 70, duration: 60 });
     });
   }
 
-  /** The last letters go first: health, healt, heal, hea, he, h. */
-  private showHealth(): void {
-    const health: number = this.registry.get('health');
+  show(left: number): void {
     const before = this.shown;
-    this.shown = health;
+    this.shown = left;
     this.letters.forEach((image, i) => {
-      const whole = i < health;
-      image.setTexture(whole ? letterTexture(this, i) : erasedTexture(this, i));
+      const letter = this.word[i];
+      const whole = i < left;
+      image.setTexture(whole ? letterTexture(this.scene, letter, i) : erasedTexture(this.scene, letter));
       if (!whole && i < before) this.rubOut(i);
     });
   }
 
+  fadeOut(): void {
+    this.scene.tweens.killTweensOf(this.letters);
+    this.scene.tweens.add({ targets: this.letters, alpha: 0, duration: 500, onComplete: () => this.letters.forEach((image) => image.destroy()) });
+  }
+
   /** An eraser rubs over the letter, and crumbs fall down. */
   private rubOut(index: number): void {
+    const { scene } = this;
     const image = this.letters[index];
-    const width = textWidth(HEALTH.word[index], SIZE);
+    const letter = this.word[index];
+    const width = textWidth(letter, SIZE);
     const left = image.x + PAD;
-    const old = this.add.image(image.x, image.y, letterTexture(this, index)).setOrigin(0).setScale(1 / RES);
-    const eraser = this.add.image(left, LINE - 14, eraserTexture(this)).setScale(1 / RES).setAngle(-24);
-    this.tweens.add({ targets: old, alpha: 0, duration: 300, onComplete: () => old.destroy() });
-    this.tweens.add({
+    const old = scene.add.image(image.x, image.y, letterTexture(scene, letter, index)).setOrigin(0).setScale(1 / RES);
+    const eraser = scene.add.image(left, LINE - 14, eraserTexture(scene)).setScale(1 / RES).setAngle(-24);
+    scene.tweens.add({ targets: old, alpha: 0, duration: 300, onComplete: () => old.destroy() });
+    scene.tweens.add({
       targets: eraser,
       x: left + width,
       y: LINE - 20,
       duration: 75,
       yoyo: true,
       repeat: 2,
-      onComplete: () => this.tweens.add({ targets: eraser, alpha: 0, y: LINE - 34, duration: 130, onComplete: () => eraser.destroy() }),
+      onComplete: () => scene.tweens.add({ targets: eraser, alpha: 0, y: LINE - 34, duration: 130, onComplete: () => eraser.destroy() }),
     });
     for (let i = 0; i < 6; i++) {
-      const crumb = this.add.image(left + Math.random() * width, LINE - 8, crumbTexture(this)).setScale(1 / RES).setAngle(Math.random() * 360);
-      this.tweens.add({
+      const crumb = scene.add.image(left + Math.random() * width, LINE - 8, crumbTexture(scene)).setScale(1 / RES).setAngle(Math.random() * 360);
+      scene.tweens.add({
         targets: crumb,
         x: crumb.x + (Math.random() - 0.5) * 36,
         y: LINE + 16 + Math.random() * 22,
@@ -79,6 +83,55 @@ export class HudScene extends Phaser.Scene {
         onComplete: () => crumb.destroy(),
       });
     }
+  }
+}
+
+/** On top of the game: his health and that of the boss as words that get erased, the equipped words, and how often the verb can still be used. */
+export class HudScene extends Phaser.Scene {
+  private health!: HealthWord;
+  private boss?: HealthWord;
+  private equipped: Phaser.GameObjects.Image[] = [];
+
+  constructor() {
+    super('hud');
+  }
+
+  create(): void {
+    useViewCoordinates(this);
+    this.equipped = [];
+    this.boss = undefined;
+    this.health = new HealthWord(this, HEALTH.word, 20);
+    this.showHealth();
+    this.showBoss();
+    this.showEquipped();
+    const { events } = this.registry;
+    events.on('changedata-health', this.showHealth, this);
+    events.on('changedata-boss', this.showBoss, this);
+    words.on('change', this.showEquipped, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      events.off('changedata-health', this.showHealth, this);
+      events.off('changedata-boss', this.showBoss, this);
+      words.off('change', this.showEquipped, this);
+    });
+  }
+
+  private showHealth(): void {
+    this.health.show(this.registry.get('health') as number);
+  }
+
+  /** The name of the boss, on the right, for as long as the fight lasts. */
+  private showBoss(): void {
+    const boss: BossHealth | undefined = this.registry.get('boss');
+    if (!boss) {
+      this.boss?.fadeOut();
+      this.boss = undefined;
+      return;
+    }
+    if (!this.boss) {
+      this.boss = new HealthWord(this, boss.name, VIEW_W - 30 - textWidth(boss.name, SIZE));
+      this.boss.write();
+    }
+    this.boss.show(boss.left);
   }
 
   private showEquipped(): void {
@@ -109,10 +162,9 @@ export class HudScene extends Phaser.Scene {
 }
 
 /** What the eraser leaves: paper rubbed over the letter, a trace of it, and a grey smear. */
-function erasedTexture(scene: Phaser.Scene, index: number): string {
-  const letter = HEALTH.word[index];
+function erasedTexture(scene: Phaser.Scene, letter: string): string {
   const width = textWidth(letter, SIZE);
-  return drawnTexture(scene, `erased:${index}`, width + PAD * 2, SIZE * 1.4, (pencil) => {
+  return drawnTexture(scene, `erased:${letter}`, width + PAD * 2, SIZE * 1.4, (pencil) => {
     pencil.write(letter, PAD, SIZE, SIZE, { dark: 0.16 });
     for (let i = 0; i < 4; i++) {
       const y = SIZE * (0.62 + i * 0.11);
@@ -121,9 +173,9 @@ function erasedTexture(scene: Phaser.Scene, index: number): string {
   });
 }
 
-function letterTexture(scene: Phaser.Scene, index: number): string {
-  const letter = HEALTH.word[index];
-  return drawnTexture(scene, `health:${index}`, textWidth(letter, SIZE) + PAD * 2, SIZE * 1.4, (pencil) =>
+/** The same letter twice in a word does not look exactly the same. */
+function letterTexture(scene: Phaser.Scene, letter: string, index: number): string {
+  return drawnTexture(scene, `letter:${letter}:${index}`, textWidth(letter, SIZE) + PAD * 2, SIZE * 1.4, (pencil) =>
     pencil.write(letter, PAD, SIZE, SIZE, { dark: 1.15 }),
   );
 }

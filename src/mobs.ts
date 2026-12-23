@@ -1,4 +1,6 @@
-export type MobId = 'scribble' | 'inkBottle' | 'eraser' | 'crane' | 'pen' | 'plane' | 'fortuneTeller' | 'pushpin' | 'compass';
+export type MobId = 'scribble' | 'inkBottle' | 'eraser' | 'crane' | 'pen' | 'plane' | 'fortuneTeller' | 'pushpin' | 'compass' | BossId;
+/** They wait at the end of a level (see Boss.ts). Their name is their health, and gets erased. */
+export type BossId = 'stapler' | 'calculator';
 
 export interface MobKind {
   id: MobId;
@@ -11,7 +13,7 @@ export interface MobKind {
   height: number;
 }
 
-/** Every kind of enemy. How each one behaves is in Mob.ts, and how it looks in mobArt.ts. */
+/** Every kind of enemy. How each one behaves is in Mob.ts, and how it looks in mobArt.ts. For the bosses that is Boss.ts and bossArt.ts. */
 export const MOBS: MobKind[] = [
   { id: 'scribble', name: 'scribble', letter: 'S', health: 2, width: 30, height: 40 },
   { id: 'inkBottle', name: 'ink bottle', letter: 'I', health: 2, width: 30, height: 36 },
@@ -22,7 +24,11 @@ export const MOBS: MobKind[] = [
   { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46 },
   { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22 },
   { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66 },
+  { id: 'stapler', name: 'stapler', letter: 'K', health: 112, width: 130, height: 60 },
+  { id: 'calculator', name: 'calculator', letter: 'U', health: 170, width: 80, height: 122 },
 ];
+
+export const isBoss = (id: MobId): id is BossId => id === 'stapler' || id === 'calculator';
 
 const SAVE_KEY = 'stickgame.mobs';
 

@@ -17,9 +17,9 @@ const ENTRY_SIZE = 44;
 const entryY = (index: number) => 203 + index * 60;
 const FLIP_MS = 380;
 
-/** The Mobs page has a frame for each kind, five in a row. */
-const FRAME = { width: 122, height: 104 };
-const frameOf = (index: number) => ({ x: LEFT + 2 + (index % 5) * 134, y: 98 + Math.floor(index / 5) * 150 });
+/** The Mobs page has a frame for each kind, six in a row. */
+const FRAME = { width: 102, height: 104 };
+const frameOf = (index: number) => ({ x: LEFT + (index % 6) * 113, y: 98 + Math.floor(index / 6) * 150 });
 
 /** The main menu: the first pages of the notebook. Every button turns a page. */
 export class MenuScene extends Phaser.Scene {
@@ -172,9 +172,9 @@ export class MenuScene extends Phaser.Scene {
       const { x, y } = frameOf(i);
       const middle = x + FRAME.width / 2;
       if (mobBook.isBeaten(id)) {
-        const picture = this.add.image(middle, y + FRAME.height - 9, mobTexture(this, id, 'walk0', 1.1));
+        const picture = this.add.image(middle, y + FRAME.height - 9, mobTexture(this, id, 'walk0'));
         this.page.add(picture.setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES));
-        this.page.add(handwriting(this, middle, y + FRAME.height + 26, name, 24, { align: 'center' }));
+        this.page.add(handwriting(this, middle, y + FRAME.height + 26, name, 23, { align: 'center' }));
       } else {
         this.page.add(handwriting(this, middle, y + 78, '?', 70, { align: 'center', dark: 0.75 }));
       }
@@ -213,7 +213,7 @@ function drawHowTo(pencil: Pencil): void {
     [['Space'], 'jump, also off walls'],
     [['left mouse'], 'use your noun'],
     [['right mouse'], 'parry'],
-    [['W', 'S'], 'hold to aim up or down'],
+    [['W', 'S'], 'hold to strike up or down'],
     [['Shift'], 'use your verb, or dive'],
     [['S', 'Space'], 'drop through a ruler'],
     [['B'], 'open your words'],
@@ -252,7 +252,7 @@ function drawHowTo(pencil: Pencil): void {
   example(237, 'sword', 'BIG sword');
   example(267, 'slide', 'slide quickly');
 
-  const tips = ['A verb breaks when its marks run out.', 'Strike down in the air to bounce.', 'Jump out of a slide to fly far.', 'Parry in the air to get thrown.', 'Walk off the last page to turn it.'];
+  const tips = ['A verb breaks when its marks run out.', 'Strike down in the air to bounce.', 'Jump out of a slide to fly far.', 'Parry in the air to fly up.', 'Walk off the last page to turn it.'];
   tips.forEach((tip, i) => pencil.write(tip, x, 300 + i * 28.5, 25));
 }
 

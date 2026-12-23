@@ -20,8 +20,8 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | A / D or arrow keys | run |
 | Space | jump (hold to go higher), also off a wall |
 | Left mouse button | use your noun |
-| Right mouse button | parry, just before a hit lands |
-| W or S (up or down), held | aim your noun or the parry up or down. A and D aim to the sides |
+| Right mouse button | parry, just before a hit lands. It covers every side |
+| W or S (up or down), held | strike up or down |
 | Shift | use your verb (slide). In the air it is a dive |
 | S + Space | drop through a ruler |
 | B | open your words, only while playing |
@@ -35,10 +35,16 @@ His health is the word "health" in the corner. Every hit erases a letter.
 - **Bounce:** strike down in the air on an enemy or a drop of ink. Paper cranes are made for this, they do not mind. Neither does a pushpin that is stuck in a wall.
 - **Slide jump:** jump out of a slide to keep its speed, plus a bit. Slide again on landing to get even faster. Jumping in the very last moment of a slide does not wear the verb.
 - **Dive:** press Shift in the air to shoot down into a slide. Once per jump. A wall, a bounce or an air parry gives it back.
-- **Air parry:** a parry in the air throws you the other way: down for height, sideways for speed.
+- **Air parry:** a parry in the air throws you up, higher than a jump.
 - **Wall kick:** jump right after hitting a wall at high speed, and you leave it just as fast.
 
-There are two levels. Walk off the right edge of the last page to turn it, and off the left edge of the first page to go back. Play goes on in the level you were in.
+There are two levels. Walk off the right edge of the last page to turn it, and off the left edge of the first page to go back. After the last level comes the main menu. Play goes on in the level you were in.
+
+### Bosses
+
+A boss waits on the last page of each level: a **stapler** in the first, a **calculator** in the second. The doors shut behind you, your health is whole again, and the boss's name in the corner is its health. Every attack has its own warning and can be dodged or parried. A parried bite or fall makes the boss dizzy, and then it takes more damage. What it shoots flies back when you parry it. At half health it gets faster.
+
+If you lose, or press R, you start again right at its door.
 
 There is no explaining text inside the game itself. Explanations belong on the How to play page.
 
@@ -60,8 +66,11 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | File | What it does |
 | --- | --- |
 | `src/levels.ts` | The levels, drawn with letters. Edit it to move platforms, words and enemies, or to add a level. |
-| `src/level.ts` | The level he is in right now, and which cracked blocks are broken |
+| `src/level.ts` | The level he is in right now, which cracked blocks are broken and which doors are shut |
 | `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts` | The enemies: their health, how they behave, and how they are drawn |
+| `src/Boss.ts`, `src/bossArt.ts` | The bosses: their attacks and how they are drawn |
+| `src/Fight.ts`, `src/Door.ts` | The room of a boss: doors, camera, start and end of the fight |
+| `src/Shot.ts`, `src/face.ts` | Everything enemies shoot, and the eyes they have |
 | `src/words.ts` | Every word in the game, how often a verb can be used, and which words are found and equipped |
 | `src/config.ts` | Camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, the slide, and what the nouns and adjectives do |
 | `src/Player.ts` | Controls, movement and what the words do |

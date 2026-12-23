@@ -1,15 +1,17 @@
 import Phaser from 'phaser';
 import type { Actor } from '../Actor';
-import { Blot } from '../Blot';
+import { Boss, BOSS_CLASSES } from '../Boss';
 import { RES, TILE, VIEW_H, VIEW_W } from '../config';
 import { Crack } from '../Crack';
 import { dust, snapWord, spark } from '../effects';
+import { Fight } from '../Fight';
 import { gridOf, letterAt, level, placesOf, ROWS, WORLD_H } from '../level';
 import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
-import { MOBS } from '../mobs';
+import { isBoss, MOBS } from '../mobs';
 import { pageCount, pageTexture } from '../pages';
 import { PAGE_W } from '../paper';
 import { Player } from '../Player';
+import { Shot, type ShotPlan } from '../Shot';
 import { handwriting } from '../ui';
 import { words, WORDS, type Word } from '../words';
 
@@ -28,7 +30,9 @@ interface Pickup {
 export class GameScene extends Phaser.Scene implements Arena {
   player!: Player;
   mobs: Mob[] = [];
-  private blots: Blot[] = [];
+  private shots: Shot[] = [];
+  /** Only in levels that end with a boss. */
+  private fight?: Fight;
   /** Milliseconds that time still stands still. */
   private frozen = 0;
   private over = false;
@@ -43,13 +47,16 @@ export class GameScene extends Phaser.Scene implements Arena {
     super('game');
   }
 
-  /** `from` is -1 when he comes back from the next level: then he starts at the end of this one. */
-  create({ from = 1 }: { from?: number }): void {
-    const { respawns } = level;
-    this.respawn = from > 0 ? respawns[0] : respawns[respawns.length - 1];
+  /**
+   * `from` is -1 when he comes back from the next level: then he starts at the end of this one, and its boss is gone.
+   * `atBoss` starts at the door of the boss.
+   */
+  create({ from = 1, atBoss = false }: { from?: number; atBoss?: boolean }): void {
+    const { respawns, beforeBoss, arena } = level;
+    this.respawn = from < 0 ? respawns[respawns.length - 1] : ((atBoss ? beforeBoss : undefined) ?? respawns[0]);
     this.lookAhead = LOOK_AHEAD * from;
     this.leaving = false;
-    level.mendBlocks();
+    level.reset(from > 0);
     for (let page = 0; page < pageCount(); page++) {
       this.add.image(page * PAGE_W, 0, pageTexture(this, page)).setOrigin(0).setScale(1 / RES);
     }
@@ -63,9 +70,14 @@ export class GameScene extends Phaser.Scene implements Arena {
 
     this.player = new Player(this, this.respawn.x, this.respawn.y);
     this.player.facing = from;
-    this.blots = [];
-    this.mobs = MOBS.flatMap((kind) => placesOf(kind.letter).map(({ x, y }) => new MOB_CLASSES[kind.id](this, kind, x, y)));
+    this.shots = [];
+    this.mobs = MOBS.filter(({ id }) => from > 0 || !isBoss(id)).flatMap((kind) => {
+      const MobClass = isBoss(kind.id) ? BOSS_CLASSES[kind.id] : MOB_CLASSES[kind.id];
+      return placesOf(kind.letter).map(({ x, y }) => new MobClass(this, kind, x, y));
+    });
     this.standOnPlatforms([this.player, ...this.mobs]);
+    const boss = this.mobs.find((mob) => mob instanceof Boss);
+    this.fight = arena && new Fight(this, this.player, boss, this.solid, arena, () => this.followHim());
     this.cracks = [];
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < level.cols; col++) if (letterAt(col, row) === 'x') this.cracks.push(new Crack(this, col, row));
@@ -75,11 +87,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.over = false;
     this.physics.world.resume();
 
-    this.cameras.main
-      .setBounds(0, 0, level.width, WORLD_H)
-      .setZoom(RES)
-      .startFollow(this.player.view, false, 0.14, 0.12, -this.lookAhead, VIEW_H * 0.12)
-      .setDeadzone(VIEW_W * 0.04, VIEW_H * 0.12);
+    this.cameras.main.setBounds(0, 0, level.width, WORLD_H).setZoom(RES);
+    this.followHim();
 
     const keyboard = this.input.keyboard!;
     keyboard.on('keydown-R', () => this.restart());
@@ -87,11 +96,19 @@ export class GameScene extends Phaser.Scene implements Arena {
       this.scene.pause();
       this.scene.launch('equip');
     });
-    keyboard.on('keydown-ESC', () => {
-      this.scene.pause();
-      this.scene.launch('menu', { overGame: true });
-    });
+    keyboard.on('keydown-ESC', () => this.openMenu());
     if (!this.scene.isActive('hud')) this.scene.launch('hud');
+  }
+
+  private openMenu(): void {
+    this.scene.pause();
+    this.scene.launch('menu', { overGame: true });
+  }
+
+  private followHim(): void {
+    this.cameras.main
+      .startFollow(this.player.view, false, 0.14, 0.12, -this.lookAhead, VIEW_H * 0.12)
+      .setDeadzone(VIEW_W * 0.04, VIEW_H * 0.12);
   }
 
   update(_time: number, delta: number): void {
@@ -101,7 +118,8 @@ export class GameScene extends Phaser.Scene implements Arena {
       mob.update(delta);
       if (mob.y > WORLD_H + 2 * TILE) mob.gone = true;
     }
-    if (!this.physics.world.isPaused) this.moveBlots(delta);
+    if (!this.physics.world.isPaused) this.moveShots(delta);
+    this.fight?.update();
     for (const mob of this.mobs) if (mob.gone) mob.destroy();
     this.mobs = this.mobs.filter((mob) => !mob.gone);
 
@@ -133,17 +151,20 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.frozen = Math.max(this.frozen, ms);
   }
 
-  shoot(from: Mob, x: number, y: number): void {
-    this.blots.push(new Blot(this, from, x, y, this.player.middle));
+  shoot(from: Mob, plan: ShotPlan): void {
+    this.shots.push(new Shot(this, from, plan));
   }
 
-  private moveBlots(delta: number): void {
-    for (const blot of this.blots) {
-      const result = blot.update(delta, this.player, this.mobs);
+  private moveShots(delta: number): void {
+    for (const shot of this.shots) {
+      // Nothing of a beaten boss can hurt him any more.
+      if (shot.shooter.gone && shot.shooter instanceof Boss) shot.splash();
+      if (shot.gone) continue;
+      const result = shot.update(delta, this.player, this.mobs);
       if (result) this.freeze({ parried: 90, hurt: 60, bounced: 45 }[result]);
       if (result === 'parried') spark(this, this.player.guardPoint.x, this.player.guardPoint.y);
     }
-    this.blots = this.blots.filter((blot) => !blot.gone);
+    this.shots = this.shots.filter((shot) => !shot.gone);
   }
 
   /** A fall off the page costs a letter. */
@@ -163,17 +184,21 @@ export class GameScene extends Phaser.Scene implements Arena {
     });
   }
 
+  /** Once he has been at the door of the boss, he does not have to walk there again. */
   private restart(): void {
-    this.scene.restart({});
+    const { beforeBoss } = level;
+    this.scene.restart({ atBoss: beforeBoss !== undefined && this.respawn.x >= beforeBoss.x });
   }
 
-  /** Walking off the edge of the last page, or the first, goes to the next level or the one before. */
+  /** Walking off the edge of the last page, or the first, goes to the next level or the one before. After the last level comes the menu. */
   private turnPage(): void {
     const { x, body } = this.player;
     const way = x > level.width - 14 ? 1 : x < 14 ? -1 : 0;
-    if (way === 0 || !level.has(way) || !(way > 0 ? body.blocked.right : body.blocked.left)) return;
+    if (way === 0 || !(way > 0 ? body.blocked.right : body.blocked.left)) return;
+    if (level.has(way)) this.scene.launch('turn', { way });
+    else if (way > 0) this.openMenu();
+    else return;
     this.leaving = true;
-    this.scene.launch('turn', { way });
   }
 
   private breakBlocks(): void {

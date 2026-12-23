@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { mobTexture, MOB_POSES } from '../mobArt';
-import { MOBS } from '../mobs';
+import { isBoss, MOBS } from '../mobs';
 import { pageCount, pageTexture } from '../pages';
 import { createStickman } from '../stickman';
 
@@ -13,7 +13,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     createStickman(this);
     for (let page = 0; page < pageCount(); page++) pageTexture(this, page);
-    for (const { id } of MOBS) for (const pose of MOB_POSES) mobTexture(this, id, pose);
+    for (const { id } of MOBS) for (const pose of MOB_POSES) if (!isBoss(id)) mobTexture(this, id, pose);
     document.getElementById('loading')?.remove();
     this.scene.start('menu');
   }

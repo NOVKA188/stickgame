@@ -1,4 +1,6 @@
 import type Phaser from 'phaser';
+import { drawCalculator, drawStapler } from './bossArt';
+import { face, oval, warning, type Mood } from './face';
 import type { MobId } from './mobs';
 import { curve, seeded, type Pencil, type Pt } from './pencil';
 import { drawnTexture } from './ui';
@@ -6,7 +8,6 @@ import { drawnTexture } from './ui';
 /** `ready` is the warning before an attack. Only some have their own `rest` drawing. */
 export const MOB_POSES = ['walk0', 'walk1', 'walk2', 'walk3', 'ready', 'attack', 'dizzy', 'rest'] as const;
 export type MobPose = (typeof MOB_POSES)[number];
-type Mood = 'angry' | 'dizzy';
 
 const CELL = 110;
 const FEET_Y = 96;
@@ -324,18 +325,21 @@ function drawCompass(pencil: Pencil, pose: MobPose, ctx: CanvasRenderingContext2
 }
 
 /** The compass in pieces, for when its legs move. */
-export function compassPart(scene: Phaser.Scene, part: 'needle' | 'pencil' | 'head' | 'warning'): string {
+export function compassPart(scene: Phaser.Scene, part: 'needle' | 'pencil' | 'head'): string {
   return drawnTexture(scene, `compass:${part}`, 90, 60, (pencil, ctx) => {
     if (part === 'head') {
       ctx.translate(45, 36);
       drawCompassHead(pencil, 'angry');
-    } else if (part === 'warning') {
-      warning(pencil, 45, 40);
     } else {
       ctx.translate(9, 30);
       drawCompassLeg(pencil, part === 'pencil');
     }
   });
+}
+
+/** The warning as a picture of its own, for enemies that are made of parts. */
+export function warningMarks(scene: Phaser.Scene): string {
+  return drawnTexture(scene, 'warning', 90, 60, (pencil) => warning(pencil, 45, 40));
 }
 
 /** Lines behind something fast, each as [x, y, length]. */
@@ -353,6 +357,9 @@ const DRAWINGS: Record<MobId, (pencil: Pencil, pose: MobPose, ctx: CanvasRenderi
   fortuneTeller: drawFortuneTeller,
   pushpin: drawPushpin,
   compass: drawCompass,
+  // Only the Mobs page shows them like this. In the game they are much bigger, and their parts move.
+  stapler: (pencil, _pose, ctx) => drawStapler(pencil, ctx),
+  calculator: (pencil, _pose, ctx) => drawCalculator(pencil, ctx),
 };
 
 const stepOf = (pose: MobPose) => (pose.startsWith('walk') ? Number(pose.slice(4)) : 0);
@@ -364,38 +371,4 @@ function walkingFeet(pose: MobPose, apart: number, lift: number): Pt[] {
     const angle = (stepOf(pose) / 4) * Math.PI * 2 + (side > 0 ? Math.PI : 0) + 0.8;
     return { x: side * apart + Math.cos(angle) * 7, y: -Math.max(0, -Math.sin(angle)) * lift };
   });
-}
-
-function oval(cx: number, cy: number, rx: number, ry: number, turns = 1): Pt[] {
-  const count = Math.round(28 * turns);
-  return Array.from({ length: count + 1 }, (_, i) => {
-    const angle = -2 + (i / count) * turns * Math.PI * 2;
-    return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
-  });
-}
-
-function face(pencil: Pencil, x: number, y: number, mood: Mood, apart = 6): void {
-  for (const side of [-1, 1]) {
-    const eye = { x: x + side * apart, y };
-    pencil.fillShape(oval(eye.x, eye.y, 5, 5.5));
-    pencil.stroke(oval(eye.x, eye.y, 5, 5.5), { width: 1.6, dark: 1.4, wobble: 0.2 });
-    const line = { width: 2.2, dark: 1.8, wobble: 0.1, taper: false };
-    if (mood === 'dizzy') {
-      pencil.stroke([{ x: eye.x - 2.5, y: y - 2.5 }, { x: eye.x + 2.5, y: y + 2.5 }], line);
-      pencil.stroke([{ x: eye.x + 2.5, y: y - 2.5 }, { x: eye.x - 2.5, y: y + 2.5 }], line);
-    } else {
-      pencil.stroke([{ x: eye.x + 1, y: y - 0.5 }, { x: eye.x + 2, y: y + 1.5 }], { ...line, width: 3 });
-      pencil.stroke([{ x: eye.x + side * 5.5, y: y - 8 }, { x: eye.x - side * 5, y: y - 3.5 }], { ...line, width: 2.6 });
-    }
-  }
-}
-
-/** Three short lines that say: something is coming. */
-function warning(pencil: Pencil, x: number, y: number): void {
-  for (const lean of [-0.6, 0, 0.6]) {
-    pencil.stroke(
-      [{ x: x + lean * 9, y }, { x: x + lean * 20, y: y - 11 + Math.abs(lean) * 5 }],
-      { width: 2.6, dark: 1.8, wobble: 0.2 },
-    );
-  }
 }

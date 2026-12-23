@@ -187,27 +187,6 @@ const ANIMS = {
       grip: -84,
     })),
   },
-  // Held over his head like a roof, or flat under him.
-  parryUp: {
-    fps: 10,
-    frames: frames(2, (i) => ({
-      hip: { x: 0, y: -23 },
-      lean: 0,
-      hands: [{ x: -12, y: 8 }, { x: 17, y: -14 - i }],
-      feet: [{ x: -12, y: 0 }, { x: 12, y: 0 }],
-      grip: -152,
-    })),
-  },
-  parryDown: {
-    fps: 10,
-    frames: frames(2, (i) => ({
-      hip: { x: 0, y: -29 },
-      lean: 0.22,
-      hands: [{ x: 9, y: 20 + i }, { x: -13, y: 18 + i }],
-      feet: [{ x: -13, y: -15 }, { x: 9, y: -17 }],
-      grip: 4,
-    })),
-  },
   hurt: {
     fps: 12,
     frames: frames(2, (i) => ({

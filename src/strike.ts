@@ -1,4 +1,4 @@
-/** Where an attack or a parry points: the way he faces, up (W held) or down (S held). */
+/** Where an attack points: the way he faces, up (W held) or down (S held). */
 export type Aim = 'side' | 'up' | 'down';
 
 /** An area that hurts enemies and breaks cracked blocks right now. */
