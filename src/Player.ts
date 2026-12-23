@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { Actor, STEP_MS } from './Actor';
 import { Boomerang } from './Boomerang';
-import { ADJECTIVES, BOOMERANG, BOUNCE_HEIGHT, FLOAT, HEALTH, MOVE, NOUNS, PARRY, RES, SLAM, SLIDE, TILE, type NounKind, type NounSize } from './config';
-import { dust, spark, speedLine } from './effects';
+import { ADJECTIVES, BOOMERANG, BOUNCE_HEIGHT, FLOAT, HEALTH, MOVE, NOUNS, PARRY, RES, SLAM, SLIDE, TILE, WORN, type NounKind, type NounSize } from './config';
+import { brokenGuard, dust, parryRing, shake, spark, speedLine } from './effects';
 import { cellAt } from './level';
-import { drawFlyingBoomerang, drawNoun, drawOpenUmbrella, drawSpikes, drawSwoosh, nounBox, OPEN, type NounId } from './nounArt';
+import { drawFlyingBoomerang, drawGlue, drawNoun, drawOpenUmbrella, drawSpikes, drawSwoosh, nounBox, OPEN, type NounId } from './nounArt';
 import type { Pt } from './pencil';
 import { GRIPS, STICKMAN_KEY, STICKMAN_ORIGIN, type StickAnim } from './stickman';
+import { sound } from './sound';
 import { newSwing, type Aim, type Strike } from './strike';
 import { drawnTexture } from './ui';
 import { words } from './words';
@@ -38,6 +39,7 @@ export class Player extends Actor {
   private spikes: Phaser.GameObjects.Image;
   private swoosh: Phaser.GameObjects.Image;
   private guard: Phaser.GameObjects.Image;
+  private glue: Phaser.GameObjects.Image;
   private keys: Record<'left' | 'right' | 'up' | 'down' | 'jump' | 'verb', Phaser.Input.Keyboard.Key[]>;
 
   // All of these are seconds left.
@@ -52,7 +54,9 @@ export class Player extends Actor {
   private slideRest = 0;
   private parrying = 0;
   private parryBuffer = 0;
+  /** After a parry that blocked nothing: until he can attack, and until he can parry again. */
   private parryRest = 0;
+  private parryCooldown = 0;
   /** Holds the parry pose for a moment after a block. */
   private blocked = 0;
   private wallCoyote = 0;
@@ -62,6 +66,10 @@ export class Player extends Actor {
   private wallHit = 0;
   private knocked = 0;
   private safe = 0;
+  /** Glue from a sticky enemy holds his feet. */
+  private stuck = 0;
+  /** How high he is drawn right now: flat after a landing, long in a jump. It springs back. */
+  private press = 1;
 
   /** The number of the swing he is in. */
   private swing = 0;
@@ -116,7 +124,12 @@ export class Player extends Actor {
       .setOrigin(STICKMAN_ORIGIN.x, STICKMAN_ORIGIN.y)
       .setScale(1 / RES);
     this.guard = scene.add.image(0, -38, guardTexture(scene)).setScale(1 / RES).setVisible(false);
-    this.view.add([this.held, this.openUmbrella, this.figure, this.swoosh, this.guard, this.spikes]);
+    const glue = drawnTexture(scene, 'glue:feet', 70, 34, (pencil, ctx) => {
+      ctx.translate(35, 28);
+      drawGlue(pencil, 15);
+    });
+    this.glue = scene.add.image(0, 0, glue).setOrigin(0.5, 28 / 34).setScale(1 / RES).setVisible(false);
+    this.view.add([this.held, this.openUmbrella, this.figure, this.swoosh, this.guard, this.spikes, this.glue]);
     this.holdNoun();
     words.on('change', this.holdNoun, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => words.off('change', this.holdNoun, this));
@@ -162,7 +175,7 @@ export class Player extends Actor {
     super.placeAt(x, feetY);
     this.coyote = this.buffer = this.dropping = this.landing = this.airSpeed = 0;
     this.sliding = this.slideBuffer = this.slideRest = this.swinging = this.strikeBuffer = 0;
-    this.parrying = this.parryBuffer = this.parryRest = this.blocked = 0;
+    this.parrying = this.parryBuffer = this.parryRest = this.parryCooldown = this.blocked = this.stuck = 0;
     this.wallCoyote = this.lock = this.wallHit = this.lastSpeed = this.knocked = 0;
     this.jumping = this.clinging = this.diving = this.plunging = this.floating = false;
     this.rising = 0;
@@ -235,10 +248,11 @@ export class Player extends Actor {
   }
 
   /** Something hits him from this spot. Tells whether he parried it, his umbrella kept it off, he was hurt, or could not be hurt. */
-  takeHit(from: Pt): 'parried' | 'blocked' | 'hurt' | 'safe' {
+  takeHit(from: Pt, letters = 1): 'parried' | 'blocked' | 'hurt' | 'safe' {
     if (!this.alive || this.safe > 0) return 'safe';
     if (this.floating && this.isAbove(from)) {
       this.staySafe(0.3, false);
+      sound.play('knock');
       spark(this.scene, this.x, this.y - 125, 0.7);
       return 'blocked';
     }
@@ -250,9 +264,14 @@ export class Player extends Actor {
       if (this.direction() === 0 && Math.abs(from.x - this.x) > 6) this.facing = from.x < this.x ? -1 : 1;
       this.staySafe(PARRY.safeTime, false);
       if (!this.grounded) this.throwUp(LAUNCH_SPEED);
+      sound.play('parry');
+      shake(this.scene, 3, 110);
+      parryRing(this.scene, this.middle.x, this.middle.y);
+      spark(this.scene, this.guardPoint.x, this.guardPoint.y, 1.3);
       return 'parried';
     }
-    this.loseLetter();
+    this.loseLetter(letters);
+    shake(this.scene, 5 + letters * 2, 240);
     const side = from.x < this.x ? -1 : 1;
     this.facing = side;
     this.knocked = HEALTH.knockTime;
@@ -275,6 +294,8 @@ export class Player extends Actor {
 
   /** His strike down hit something that can carry him. */
   bounce(): void {
+    sound.play('bounce');
+    this.press = 1.2;
     this.body.setVelocityY(words.has('bouncy') ? -HIGH_BOUNCE_SPEED : -BOUNCE_SPEED);
     this.jumping = this.plunging = false;
     this.swinging = Math.min(this.swinging, this.swingTime * 0.3);
@@ -301,9 +322,17 @@ export class Player extends Actor {
     this.showHealth();
   }
 
-  loseLetter(): void {
+  /** He can hardly move for this long. */
+  stick(time: number): void {
+    this.stuck = time;
+  }
+
+  loseLetter(count = 1): void {
     if (!this.alive) return;
-    this.health--;
+    this.health = Math.max(0, this.health - count);
+    sound.play('hurt');
+    if (!this.alive) sound.play('lose');
+    this.press = 0.72;
     this.swinging = this.parrying = this.blocked = 0;
     this.plunging = false;
     this.staySafe(HEALTH.safeTime, true);
@@ -324,7 +353,14 @@ export class Player extends Actor {
     const { body } = this;
     const wasGrounded = this.grounded;
     this.grounded = body.blocked.down;
-    if (this.grounded && !wasGrounded && this.airSpeed > 480) this.landing = 0.11;
+    if (this.grounded && !wasGrounded) {
+      if (this.airSpeed > 480) this.landing = 0.11;
+      if (this.airSpeed > 260) {
+        sound.play('land');
+        this.press = 1 - Math.min(0.26, this.airSpeed / 3400);
+        if (this.airSpeed > 600) for (const side of [-1, 1]) dust(this.scene, this.x + side * 10, this.y, 2);
+      }
+    }
     this.airSpeed = body.velocity.y;
 
     this.coyote = this.grounded ? MOVE.coyoteTime : this.coyote - dt;
@@ -338,6 +374,7 @@ export class Player extends Actor {
     this.strikeBuffer -= dt;
     this.knocked -= dt;
     this.safe -= dt;
+    this.stuck -= dt;
 
     if (this.grounded) this.canDive = true;
 
@@ -411,7 +448,8 @@ export class Player extends Actor {
     this.shock = { swing: newSwing(), left: SLAM.time };
     const reach = words.has('big') ? SLAM.bigReach : SLAM.reach;
     for (const side of [-1, -0.5, 0.5, 1]) dust(this.scene, this.x + side * reach * 0.8, this.y, 3);
-    this.scene.cameras.main.shake(120, 0.006);
+    shake(this.scene, words.has('big') ? 7 : 5, 150, { x: 0, y: 1 });
+    sound.play('slam');
   }
 
   private throwBoomerang(): void {
@@ -514,7 +552,9 @@ export class Player extends Actor {
   }
 
   private takeOff(speed: number): void {
-    this.body.setVelocityY(-speed);
+    sound.play('jump');
+    this.press = 1.16;
+    this.body.setVelocityY(-speed * (this.stuck > 0 ? 0.72 : 1));
     this.buffer = this.coyote = this.wallCoyote = this.landing = 0;
     this.jumping = true;
   }
@@ -549,24 +589,36 @@ export class Player extends Actor {
   private parry(dt: number): void {
     this.parryBuffer -= dt;
     this.parryRest -= dt;
+    this.parryCooldown -= dt;
     if (this.parrying > 0) {
       this.parrying -= dt;
-      if (this.parrying <= 0) this.parryRest = PARRY.rest;
+      if (this.parrying <= 0) this.missParry();
     }
-    if (this.parryBuffer <= 0 || this.parrying > 0 || this.parryRest > 0 || this.low || !this.inControl()) return;
+    if (this.parryBuffer <= 0 || this.parrying > 0 || this.parryCooldown > 0 || this.low || !this.inControl()) return;
     this.parryBuffer = this.swinging = this.landing = 0;
     this.parrying = PARRY.window;
+    sound.play('guard');
     this.turnToAim();
+  }
+
+  /** Nothing hit him in time: his guard falls apart, and he needs a while before the next one. */
+  private missParry(): void {
+    this.parrying = 0;
+    this.parryRest = PARRY.rest;
+    this.parryCooldown = PARRY.cooldown;
+    sound.play('miss');
+    brokenGuard(this.scene, this.middle.x, this.middle.y, guardTexture(this.scene));
   }
 
   private run(dt: number, direction: number): void {
     const vx = this.body.velocity.x;
+    const topSpeed = MOVE.runSpeed * (this.stuck > 0 ? WORN.stickySpeed : 1);
     let rate: number;
     if (direction === 0) rate = this.grounded ? MOVE.groundFriction : MOVE.airFriction;
-    else if (vx * direction > MOVE.runSpeed) rate = this.grounded ? MOVE.speedLossGround : MOVE.speedLossAir;
+    else if (vx * direction > topSpeed) rate = this.grounded ? MOVE.speedLossGround * (this.stuck > 0 ? 3 : 1) : MOVE.speedLossAir;
     else if (this.grounded) rate = vx * direction < 0 ? MOVE.turnAccel : MOVE.groundAccel;
     else rate = MOVE.airAccel;
-    this.body.setVelocityX(approach(vx, direction * MOVE.runSpeed, rate * dt));
+    this.body.setVelocityX(approach(vx, direction * topSpeed, rate * dt));
   }
 
   /** The verb "slide", and the dive it turns into in the air. Returns whether he is doing it now. */
@@ -576,9 +628,12 @@ export class Player extends Actor {
     // Standing against a wall does not count: once he is low, he may fit under it.
     const hitWall = this.low && (this.body.blocked.left || this.body.blocked.right);
     if (!this.low) {
-      const ready = this.slideBuffer > 0 && this.slideRest <= 0 && this.inControl() && words.has('slide');
+      const ready = this.slideBuffer > 0 && this.slideRest <= 0 && this.stuck <= 0 && this.inControl() && words.has('slide');
       if (!ready || !(this.grounded || (this.coyote <= 0 && this.canDive && !this.nearGround()))) return false;
-      this.slideBuffer = this.landing = this.swinging = this.parrying = this.lock = 0;
+      // Sliding out of a guard does not save him from the cooldown.
+      if (this.parrying > 0) this.missParry();
+      sound.play('slide');
+      this.slideBuffer = this.landing = this.swinging = this.lock = 0;
       this.sliding = SLIDE.time;
       this.slideWay = direction || this.facing;
       // Read before the verb wears: its last use breaks it, but this slide still goes all the way.
@@ -699,6 +754,7 @@ export class Player extends Actor {
     this.strikeBuffer = 0;
     this.swinging = this.swingTime = NOUNS[noun].time * (words.has('light') ? ADJECTIVES.lightTime : 1);
     this.swing = newSwing();
+    sound.play(noun === 'hammer' || words.has('big') ? 'heavySwing' : 'swing');
     const aim = this.aim();
     this.strikeAim = aim === 'down' && this.grounded ? 'side' : aim;
     this.released = noun !== 'boomerang';
@@ -778,6 +834,9 @@ export class Player extends Actor {
     if (this.low) this.facing = this.slideWay;
     else if (direction !== 0 && this.swinging <= 0 && this.parrying <= 0 && this.blocked <= 0) this.facing = direction;
     super.update(delta);
+    if (!this.scene.physics.world.isPaused) this.press = Phaser.Math.Linear(1, this.press, Math.exp(-delta / 70));
+    this.view.setScale(this.facing * (2 - this.press), this.press);
+    this.glue.setVisible(this.stuck > 0 && this.grounded);
     // Shooting up he flies feet first, and along a wall he lies against it.
     const steep = this.rising <= 0 ? 0 : this.body.blocked.left || this.body.blocked.right ? 90 : 48;
     this.view.setAngle(-steep * this.facing);
@@ -803,7 +862,13 @@ export class Player extends Actor {
     this.spikes.setVisible(this.low && this.slideHow === 'dangerously');
     this.thrown?.update(this.blend);
     const progress = this.swingProgress();
-    this.swoosh.setVisible(progress > 0.4 && progress < 1 && this.noun() !== 'boomerang').setAngle({ side: 0, up: -57, down: 123 }[this.strikeAim]);
+    // It sweeps along with the swing, grows, and fades at the end.
+    const sweep = Phaser.Math.Clamp((progress - 0.18) / 0.5, 0, 1);
+    this.swoosh
+      .setVisible(progress > 0.2 && progress < 1 && this.noun() !== 'boomerang')
+      .setAngle({ side: 0, up: -57, down: 123 }[this.strikeAim] - 74 * (1 - sweep) ** 2)
+      .setScale((0.88 + sweep * 0.2) / RES)
+      .setAlpha(progress < 0.7 ? 1 : (1 - progress) / 0.3);
     this.guard.setVisible(this.parrying > 0).setRotation(this.scene.time.now / 90);
   }
 

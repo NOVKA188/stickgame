@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
 import { Actor } from './Actor';
-import { ADJECTIVES, MOVE, PARRY, RES, TILE } from './config';
-import { dust, pencilMark, spark } from './effects';
+import { ADJECTIVES, MOVE, PARRY, RES, TILE, WORN } from './config';
+import { breakApart, crossOut, dust, impact, pencilMark, scraps, shake, spark } from './effects';
 import { cellAt } from './level';
 import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, warningMarks, type MobPose } from './mobArt';
 import { mobBook, type BossId, type MobId, type MobKind } from './mobs';
 import { drawGlue } from './nounArt';
+import { spikesAround } from './mobArt';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
 import { inkBlot, type ShotPlan } from './Shot';
+import { sound } from './sound';
 import type { Strike } from './strike';
-import { drawnTexture } from './ui';
+import { drawnTexture, handwriting } from './ui';
+import type { Word } from './words';
 
 /** What enemies need from the scene they are in. */
 export interface Arena extends Phaser.Scene {
@@ -19,14 +22,16 @@ export interface Arena extends Phaser.Scene {
   /** Stops time for a moment, so a hit feels like a hit. */
   freeze(ms: number): void;
   shoot(from: Mob, plan: ShotPlan): void;
+  /** He beat this one. It may lose a word. */
+  beaten(mob: Mob): void;
 }
 
 /**
  * calm: walking around. ready: the warning before an attack. attack: the attack itself.
  * rest: catching breath after it. dizzy: after a parry, cannot do anything and hits count double.
- * thrown: a parry turned it into something that flies at other enemies.
+ * thrown: a parry turned it into something that flies at other enemies. down: beaten, but it gets up again.
  */
-export type State = 'calm' | 'ready' | 'attack' | 'rest' | 'dizzy' | 'thrown';
+export type State = 'calm' | 'ready' | 'attack' | 'rest' | 'dizzy' | 'thrown' | 'down';
 
 /** What all enemies share: taking hits, being parried, and hurting him by touch. */
 export abstract class Mob extends Actor {
@@ -58,6 +63,20 @@ export abstract class Mob extends Actor {
   private glue: Phaser.GameObjects.Image;
   protected dangerArea = new Phaser.Geom.Rectangle();
   private walked = 0;
+  /** 1.4 with the word "BIG". */
+  readonly size: number;
+  /** The word it wears, written above its head. */
+  private tag?: Phaser.GameObjects.Image;
+  /** Seconds until it can hop away from a strike again, and seconds left of such a hop. */
+  private dodgeRest = 0;
+  private slipping = 0;
+  /** It has got up once already. */
+  private roseAgain = false;
+  /** How high the ground was where it last stood. */
+  private floorY: number;
+  /** How high it is drawn right now. A hit presses it flat, and it springs back. */
+  private press = 1;
+  private pressSpeed = 0;
   protected picture: Phaser.GameObjects.Image;
   protected stars: Phaser.GameObjects.Image;
 
@@ -66,9 +85,13 @@ export abstract class Mob extends Actor {
     readonly kind: MobKind,
     x: number,
     feetY: number,
+    readonly worn?: Word,
   ) {
-    super(arena, x, feetY, kind.width, kind.height);
-    this.health = kind.health;
+    const size = worn?.id === 'big' ? WORN.bigSize : 1;
+    super(arena, x, feetY, kind.width * size, kind.height * size);
+    this.size = size;
+    this.floorY = feetY;
+    this.health = kind.health * (size > 1 ? WORN.bigHealth : 1);
     this.picture = arena.add.image(0, 0, mobTexture(arena, kind.id, 'walk0')).setOrigin(MOB_ORIGIN.x, MOB_ORIGIN.y).setScale(1 / RES);
     this.stars = arena.add.image(0, -kind.height - 18, dizzyStars(arena, 0)).setScale(1 / RES).setVisible(false);
     const glueWidth = kind.width + 40;
@@ -78,6 +101,8 @@ export abstract class Mob extends Actor {
     });
     this.glue = arena.add.image(0, 0, glue).setOrigin(0.5, 28 / 34).setScale(1 / RES).setVisible(false);
     this.view.add([this.picture, this.stars, this.glue]);
+    if (this.wears('dangerously')) this.view.addAt(arena.add.image(0, -kind.height / 2, spikesAround(arena, kind.width, kind.height)).setScale(1 / RES), 0);
+    if (worn) this.tag = handwriting(arena, 0, 0, worn.text, 24).setOrigin(0.5, 0.63);
     this.facing = -1;
     this.placeAt(x, feetY);
   }
@@ -85,10 +110,24 @@ export abstract class Mob extends Actor {
   /** What it does in this step while it is not dizzy. */
   protected abstract think(dt: number): void;
 
+  /** Whether it wears this word. */
+  wears(id: string): boolean {
+    return this.worn?.id === id;
+  }
+
+  /** Where its word is written. */
+  get tagPlace(): Pt {
+    return { x: this.view.x, y: this.view.y - this.bodyH - 30 * this.size };
+  }
+
   protected step(dt: number): void {
     if (this.gone) return;
+    if (this.state === 'down') return this.lieDown(dt);
     this.glued -= dt;
     this.hurtTime -= dt;
+    this.dodgeRest -= dt;
+    this.slipping -= dt;
+    if (this.body.blocked.down) this.floorY = this.y;
     // Glue stops everything it does, and its clock too.
     if (this.glued > 0) {
       this.body.setVelocityX(0);
@@ -96,21 +135,25 @@ export abstract class Mob extends Actor {
       this.takeStrikes();
       return;
     }
-    this.timer -= dt;
+    const hasty = this.wears('quickly') && ['calm', 'ready', 'rest'].includes(this.state);
+    this.timer -= hasty ? dt / WORN.quickly : dt;
     this.walked += Math.abs(this.body.velocity.x) * dt;
 
     if (this.state === 'dizzy') {
       this.body.setVelocityX(this.body.velocity.x * 0.88);
       if (this.sinks) this.body.setVelocityY(50);
       if (this.timer <= 0) this.become('calm');
-    } else if (this.hurtTime <= 0 || !this.flinches) {
+    } else if ((this.hurtTime <= 0 || !this.flinches) && this.slipping <= 0) {
       this.think(dt);
+      if (this.wears('bouncy') && this.body.blocked.down && (this.state === 'calm' || this.state === 'rest')) this.body.setVelocityY(-WORN.hop);
     }
 
     this.takeStrikes();
     const { player } = this.arena;
-    if (this.gone || (this.hurtTime > 0 && this.flinches) || this.state === 'dizzy' || this.state === 'thrown') return;
-    const hurts = this.touchHurts === 'always' || (this.touchHurts === 'attack' && this.state === 'attack');
+    // The strikes may have changed what it does.
+    const state = this.state as State;
+    if (this.gone || (this.hurtTime > 0 && this.flinches) || state === 'dizzy' || state === 'thrown' || state === 'down') return;
+    const hurts = this.touchHurts === 'always' || this.wears('dangerously') || (this.touchHurts === 'attack' && state === 'attack');
     if (hurts && this.touchesPlayer()) this.bump(player);
   }
 
@@ -120,12 +163,58 @@ export abstract class Mob extends Actor {
     for (const strike of player.strikes) {
       if (this.gone || this.hitBy.includes(strike.swing) || !this.touches(strike.left, strike.top, strike.right, strike.bottom)) continue;
       this.hitBy = [strike.swing, ...this.hitBy].slice(0, 5);
-      this.struck(strike, this.x < strike.fromX ? -1 : 1);
+      const away = this.x < strike.fromX ? -1 : 1;
+      if (this.dodges(strike, away)) continue;
+      const before = this.health;
+      this.struck(strike, away);
+      this.feel(strike, away, this.health < before || this.gone);
       if (strike.sticky && this.state !== 'thrown') this.stick(ADJECTIVES.stickyTime);
-      if (strike.aim === 'down' && strike.carries) player.bounce();
-      this.arena.freeze(45);
+      if (strike.aim === 'down' && strike.carries) {
+        player.bounce();
+        this.trodden();
+      }
     }
   }
+
+  /** What a hit looks, sounds and feels like. The harder it is, the longer time stands still. */
+  private feel({ aim, damage, left, right, top, bottom }: Strike, away: number, hurt: boolean): void {
+    const { body, scene } = this;
+    const way = { side: { x: away, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } }[aim];
+    const x = aim === 'side' ? this.x - away * this.bodyW * 0.32 : Phaser.Math.Clamp((left + right) / 2, body.x, body.right);
+    const y = aim === 'side' ? Phaser.Math.Clamp((top + bottom) / 2, body.y + 8, body.bottom - 8) : aim === 'up' ? body.bottom - 6 : body.y + 6;
+    this.punch(aim === 'side' ? 1.22 : 0.68);
+    if (!hurt) {
+      sound.play('knock');
+      this.arena.freeze(35);
+      return;
+    }
+    impact(scene, x, y, way, 0.62 + damage * 0.16);
+    sound.play(damage > 1 ? 'heavyHit' : 'hit');
+    // When it is beaten there is more to come.
+    if (this.gone) return;
+    this.arena.freeze(35 + damage * 20);
+    shake(scene, 1 + damage, 90, way);
+  }
+
+  /** Presses its picture together, or pulls it up. It springs back. */
+  private punch(to: number): void {
+    this.press = this.flinches ? to : 1 + (to - 1) * 0.3;
+    this.pressSpeed = 0;
+  }
+
+  /** "light": it hops away from a strike, but not from the next one. */
+  private dodges(strike: Strike, away: number): boolean {
+    if (!this.wears('light') || this.dodgeRest > 0 || strike.aim === 'down' || (this.state !== 'calm' && this.state !== 'rest')) return false;
+    this.dodgeRest = WORN.dodgeRest;
+    this.slipping = 0.26;
+    this.body.setVelocity(away * 330, this.flies ? -60 : -230);
+    dust(this.scene, this.x, this.y, 3);
+    sound.play('jump');
+    return true;
+  }
+
+  /** He bounced on it. */
+  protected trodden(): void {}
 
   /** Glue holds it for this long. */
   protected stick(time: number): void {
@@ -153,14 +242,22 @@ export abstract class Mob extends Actor {
   /** His box counts a bit smaller than it is, so a near miss is a miss. */
   private touchesPlayer(): boolean {
     const { body } = this.arena.player;
-    const { left, top, right, bottom } = this.danger();
+    // While it does not attack, only the spikes around its body hurt.
+    const { left, top, right, bottom } = this.touchHurts === 'always' || this.state === 'attack' ? this.danger() : Mob.prototype.danger.call(this);
     return left < body.right - 4 && right > body.x + 4 && top < body.bottom - 2 && bottom > body.y + 6;
   }
 
+  /** It hits him, or something it shot does. What it wears makes that worse. */
+  strikeHim(player: Player, from: Pt): ReturnType<Player['takeHit']> {
+    const result = player.takeHit(from, this.wears('dangerously') ? WORN.letters : 1);
+    if (result === 'hurt' && this.wears('sticky')) player.stick(WORN.stickyTime);
+    return result;
+  }
+
   private bump(player: Player): void {
-    const result = player.takeHit(this.hitsFrom());
+    const result = this.strikeHim(player, this.hitsFrom());
     if (result === 'hurt') {
-      this.arena.freeze(60);
+      this.arena.freeze(110);
       this.afterHit();
     }
     if (result === 'blocked') {
@@ -168,8 +265,7 @@ export abstract class Mob extends Actor {
       this.afterHit();
     }
     if (result === 'parried') {
-      this.arena.freeze(110);
-      spark(this.scene, player.guardPoint.x, player.guardPoint.y, 1.2);
+      this.arena.freeze(130);
       this.parried(player);
     }
   }
@@ -194,27 +290,77 @@ export abstract class Mob extends Actor {
 
   /** `push` is how fast, and which way, the hit throws it. */
   takeDamage(amount: number, push: Pt): void {
-    if (this.gone) return;
+    if (this.gone || this.state === 'down') return;
     this.health -= this.state === 'dizzy' ? amount * this.dizzyDamage : amount;
     const middle = this.y - this.bodyH / 2;
-    spark(this.scene, this.x, middle, 0.8);
     if (this.health <= 0) {
-      this.gone = true;
-      mobBook.beat(this.kind.id);
-      dust(this.scene, this.x, middle, 14);
+      if (this.wears('forever') && !this.roseAgain) return this.playDead();
+      this.die(Math.sign(push.x));
       return;
     }
+    spark(this.scene, this.x, middle, 0.8);
     dust(this.scene, this.x, middle, 4);
+    if (amount > 1) scraps(this.scene, this.x, middle, 2, Math.sign(push.x));
     this.hurtTime = 0.2;
-    if (this.lightness === 0) return;
-    this.body.setVelocity(push.x * this.lightness, push.y * this.lightness);
+    // A big one is harder to push around.
+    const lightness = this.size > 1 ? this.lightness * 0.6 : this.lightness;
+    if (lightness === 0) return;
+    this.body.setVelocity(push.x * lightness, push.y * lightness);
     // Light ones lose their attack when they are hit.
-    if (this.lightness === 1 && this.state !== 'dizzy') this.become('rest', 0.35);
+    if (lightness === 1 && this.state !== 'dizzy') this.become('rest', 0.35);
+  }
+
+  /** Beaten: crossed out, and ripped in two. */
+  protected die(away: number): void {
+    const { scene, x } = this;
+    const middle = this.y - this.bodyH / 2;
+    this.gone = true;
+    mobBook.beat(this.kind.id);
+    this.arena.freeze(130);
+    shake(scene, 4 + this.size, 170);
+    sound.play('kill');
+    breakApart(scene, this.pieces(), away, 140);
+    crossOut(scene, x, middle, this.bodyW + 26, this.bodyH + 20);
+    scene.time.delayedCall(140, () => {
+      spark(scene, x, middle, 1.3);
+      dust(scene, x, middle, 12);
+      scraps(scene, x, middle, Math.round(9 * this.size), away);
+    });
+    this.arena.beaten(this);
+  }
+
+  /** The pictures it is made of. */
+  protected pieces(): Phaser.GameObjects.Image[] {
+    return [this.picture];
+  }
+
+  /** "forever": it falls down, but not for good. */
+  private playDead(): void {
+    this.roseAgain = true;
+    this.health = Math.max(1, Math.ceil(this.kind.health / 2));
+    this.become('down', WORN.downTime);
+    this.hurtTime = 0;
+    this.arena.freeze(80);
+    dust(this.scene, this.x, this.y - this.bodyH / 2, 8);
+  }
+
+  private lieDown(dt: number): void {
+    this.timer -= dt;
+    this.body.setVelocityX(0);
+    if (this.flies) this.body.setVelocityY(30);
+    if (this.timer > 0) return;
+    dust(this.scene, this.x, this.y, 6);
+    sound.play('bounce');
+    this.become('rest', 0.4);
+    // That was its last time.
+    const { tag } = this;
+    if (tag) this.scene.tweens.add({ targets: tag, alpha: 0.35, duration: 300 });
   }
 
   protected become(state: State, time = 0): void {
     this.state = state;
     this.timer = time;
+    if (state === 'ready' && Math.abs(this.arena.player.x - this.x) < 430) sound.play('warn');
   }
 
   /** How far away he is, if he is about level with it and alive. */
@@ -244,7 +390,9 @@ export abstract class Mob extends Actor {
   }
 
   protected groundAt(x: number): boolean {
-    return cellAt(Math.floor(x / TILE), Math.floor((this.y + 4) / TILE)) !== '.';
+    // One that hops looks at the ground it came from.
+    const y = this.wears('bouncy') ? this.floorY : this.y;
+    return cellAt(Math.floor(x / TILE), Math.floor((y + 4) / TILE)) !== '.';
   }
 
   /** Walks up and down around the place where it started. */
@@ -264,6 +412,14 @@ export abstract class Mob extends Actor {
 
   update(delta: number): void {
     super.update(delta);
+    // While time stands still after a hit, it stays pressed flat.
+    if (!this.scene.physics.world.isPaused) {
+      const dt = Math.min(delta, 34) / 1000;
+      this.pressSpeed += (((this.state === 'down' ? 0.3 : 1) - this.press) * 520 - this.pressSpeed * 17) * dt;
+      this.press = Phaser.Math.Clamp(this.press + this.pressSpeed * dt, 0.25, 1.5);
+    }
+    this.view.setScale(this.facing * this.size * (2 - this.press) ** 0.8, this.size * this.press);
+    this.tag?.setPosition(this.tagPlace.x, this.tagPlace.y);
     this.draw(delta);
     this.glue.setVisible(this.glued > 0);
     this.stars.setVisible(this.state === 'dizzy').setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
@@ -280,6 +436,11 @@ export abstract class Mob extends Actor {
       .setRotation(this.lean)
       .setPosition(Math.sin(this.scene.time.now / 11) * shake - Math.sin(this.lean) * middle, (Math.cos(this.lean) - 1) * middle)
       .setAlpha(this.hurtTime > 0 ? 0.55 : 1);
+  }
+
+  destroy(): void {
+    this.tag?.destroy();
+    super.destroy();
   }
 }
 
@@ -329,7 +490,7 @@ class InkBottle extends Mob {
       case 'ready':
         if (this.timer > 0) return;
         this.become('attack', 0.2);
-        this.arena.shoot(this, inkBlot(this.scene, this.x, this.y - 40, this.arena.player.middle));
+        this.arena.shoot(this, inkBlot(this.scene, this.x, this.y - 40 * this.size, this.arena.player.middle));
         break;
       default:
         if (this.timer > 0) return;
@@ -340,7 +501,7 @@ class InkBottle extends Mob {
 
   private seesPlayer(): boolean {
     const { player } = this.arena;
-    const from = { x: this.x, y: this.y - 40 };
+    const from = { x: this.x, y: this.y - 40 * this.size };
     const to = { x: player.x, y: player.y - 38 };
     const distance = Math.hypot(to.x - from.x, to.y - from.y);
     if (!player.alive || distance > 380) return false;
@@ -645,7 +806,7 @@ class FortuneTeller extends Mob {
   private follow(): void {
     const { player } = this.arena;
     const { x, y } = player.middle;
-    const [dx, dy] = [x - this.x, y - (this.y - 23)];
+    const [dx, dy] = [x - this.x, y - (this.y - this.bodyH / 2)];
     const awake = player.alive && Math.abs(x - this.home.x) < 270 && Math.abs(dy) < 230;
     const bob = Math.sin(this.age * 3) * 6;
     this.flyTo(
@@ -842,6 +1003,10 @@ class Compass extends Mob {
     this.tip = { x: 38, y: 0 };
   }
 
+  protected pieces(): Phaser.GameObjects.Image[] {
+    return [this.needle, this.pencil, this.head];
+  }
+
   protected draw(delta: number): void {
     super.draw(delta);
     if (!this.legs.length) {
@@ -864,7 +1029,7 @@ class Compass extends Mob {
   }
 }
 
-type MobClass = new (arena: Arena, kind: MobKind, x: number, feetY: number) => Mob;
+type MobClass = new (arena: Arena, kind: MobKind, x: number, feetY: number, worn?: Word) => Mob;
 
 export const MOB_CLASSES: Record<Exclude<MobId, BossId>, MobClass> = { scribble: Scribble, inkBottle: InkBottle, eraser: Eraser, crane: Crane, pen: Pen, plane: Plane, fortuneTeller: FortuneTeller, pushpin: Pushpin, compass: Compass };
 

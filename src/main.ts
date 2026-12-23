@@ -8,6 +8,7 @@ import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
 import { MenuScene } from './scenes/MenuScene';
 import { TurnScene } from './scenes/TurnScene';
+import { sound } from './sound';
 import { words } from './words';
 
 // All text is drawn into pictures once, so the handwriting font has to be ready first.
@@ -16,6 +17,7 @@ await document.fonts.load('600 40px Caveat').catch(() => undefined);
 
 // The right mouse button is the parry, so it must not open the browser's menu.
 window.addEventListener('contextmenu', (event) => event.preventDefault());
+window.addEventListener('keydown', (event) => event.code === 'KeyM' && !event.repeat && sound.toggle());
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -38,4 +40,4 @@ const game = new Phaser.Game({
 });
 
 // Lets you inspect the running game from the browser console while developing.
-if (import.meta.env.DEV) Object.assign(window, { game, words, mobBook });
+if (import.meta.env.DEV) Object.assign(window, { game, words, mobBook, sound });

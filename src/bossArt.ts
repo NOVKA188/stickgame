@@ -98,7 +98,7 @@ export function waveTexture(scene: Phaser.Scene): string {
 }
 
 /** What the calculator can show. The signs are also what it throws. */
-export type Sign = 'plus' | 'minus' | 'times' | 'divide' | 'equals';
+export type Sign = 'plus' | 'minus' | 'times' | 'divide' | 'equals' | 'power';
 export type Display = Sign | 'off' | 'eyes' | 'tired' | 'error';
 
 const BODY = { half: 44, bottom: -8, top: -128 };
@@ -110,6 +110,7 @@ const SIGNS: Record<Sign, Pt[][]> = {
   minus: [[{ x: -1, y: 0 }, { x: 1, y: 0 }]],
   times: [[{ x: -0.8, y: -0.8 }, { x: 0.8, y: 0.8 }], [{ x: 0.8, y: -0.8 }, { x: -0.8, y: 0.8 }]],
   divide: [[{ x: -1, y: 0 }, { x: 1, y: 0 }]],
+  power: [[{ x: -0.85, y: 0.5 }, { x: 0.06, y: -0.62 }], [{ x: -0.06, y: -0.62 }, { x: 0.85, y: 0.5 }]],
   equals: [[{ x: -1, y: -0.42 }, { x: 1, y: -0.42 }], [{ x: -1, y: 0.42 }, { x: 1, y: 0.42 }]],
 };
 
@@ -190,11 +191,17 @@ export function drawCalculator(pencil: Pencil, ctx: CanvasRenderingContext2D): v
 }
 
 /** The signs as things that fly around. "dot" is one of the two dots of the divide sign. */
-export function signTexture(scene: Phaser.Scene, sign: 'plus' | 'minus' | 'times' | 'dot'): string {
-  const [width, height] = { plus: [56, 56], minus: [120, 28], times: [76, 76], dot: [40, 40] }[sign];
-  return drawnTexture(scene, `sign:${sign}`, width, height, (pencil) => {
+export function signTexture(scene: Phaser.Scene, sign: 'plus' | 'minus' | 'times' | 'dot' | 'power'): string {
+  // The hat of "to the power of" is drawn on its side, because it points where it flies.
+  const [width, height] = { power: [50, 50], plus: [56, 56], minus: [120, 28], times: [76, 76], dot: [40, 40] }[sign];
+  return drawnTexture(scene, `sign:${sign}`, width, height, (pencil, ctx) => {
     const [x, y] = [width / 2, height / 2];
+    if (sign === 'power') {
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI / 2);
+      ctx.translate(-x, -y);
+    }
     if (sign === 'dot') for (let r = 1; r <= 13; r += 1.5) pencil.loop(x, y, r, { width: 2.2, dark: 1.6 });
-    else drawSign(pencil, sign, x, y, { plus: 20, minus: 50, times: 32 }[sign], { plus: 9, minus: 10, times: 11 }[sign]);
+    else drawSign(pencil, sign, x, y, { plus: 20, minus: 50, times: 32, power: 19 }[sign], { plus: 9, minus: 10, times: 11, power: 7 }[sign]);
   });
 }

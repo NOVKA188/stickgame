@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { RES, TILE } from './config';
-import { dust } from './effects';
+import { dust, scraps } from './effects';
+import { sound } from './sound';
 import type { Strike } from './strike';
 import { drawnTexture } from './ui';
 
@@ -30,6 +31,8 @@ export class Crack {
     this.health -= strike.damage;
     this.gone = this.health <= 0;
     dust(this.scene, left + TILE / 2, top + TILE / 2, this.gone ? 10 : 4);
+    if (this.gone) scraps(this.scene, left + TILE / 2, top + TILE / 2, 6);
+    sound.play(this.gone ? 'snap' : 'knock');
     if (this.gone) this.image.destroy();
     else this.image.setTexture(this.picture());
     return true;

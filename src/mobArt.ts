@@ -372,3 +372,17 @@ function walkingFeet(pose: MobPose, apart: number, lift: number): Pt[] {
     return { x: side * apart + Math.cos(angle) * 7, y: -Math.max(0, -Math.sin(angle)) * lift };
   });
 }
+
+/** Spikes all around a body of this size, for the word "dangerously". Its middle is the middle of the picture. */
+export function spikesAround(scene: Phaser.Scene, width: number, height: number): string {
+  const [rx, ry] = [width / 2 + 5, height / 2 + 5];
+  return drawnTexture(scene, `spikes:${width}x${height}`, rx * 2 + 34, ry * 2 + 34, (pencil) => {
+    const count = Math.round((rx + ry) / 4.6) * 2;
+    const points = Array.from({ length: count + 1 }, (_, i) => {
+      const angle = (i / count) * Math.PI * 2;
+      const far = i % 2 ? 12 : 0;
+      return { x: rx + 17 + Math.cos(angle) * (rx + far), y: ry + 17 + Math.sin(angle) * (ry + far) };
+    });
+    pencil.stroke(points, { width: 2.2, dark: 1.4, wobble: 0.4, taper: false });
+  });
+}

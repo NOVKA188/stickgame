@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { RES, VIEW_H, VIEW_W } from '../config';
+import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
 import { MOB_ORIGIN, mobTexture } from '../mobArt';
 import { mobBook, MOBS } from '../mobs';
 import { drawPaper } from '../paper';
 import { letteringWidth, textWidth, type Pencil } from '../pencil';
+import { sound } from '../sound';
 import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words, WORD_TYPES, WORDS } from '../words';
 
@@ -32,15 +33,14 @@ export class MenuScene extends Phaser.Scene {
     super('menu');
   }
 
-  /** `overGame` turns the menu page over the running game, then closes the game. */
+  /** `overGame` turns the menu page over what is on the screen, then closes that. */
   create({ overGame = false }: { overGame?: boolean }): void {
     useViewCoordinates(this);
     this.flipping = false;
     this.open('contents');
     if (overGame) {
       this.flip(this.page, 'in', () => {
-        this.scene.stop('hud');
-        this.scene.stop('game');
+        for (const scene of ['hud', 'game', 'turn']) this.scene.stop(scene);
       });
     }
     this.input.keyboard!.on('keydown-ESC', () => this.showing !== 'contents' && this.turnTo('contents'));
@@ -80,6 +80,7 @@ export class MenuScene extends Phaser.Scene {
   /** Turns a page around the binding on the left. */
   private flip(page: Phaser.GameObjects.Container, direction: 'in' | 'out', done: () => void): void {
     this.flipping = true;
+    sound.play('page');
     page.setScale(direction === 'in' ? 0 : 1, 1);
     this.tweens.add({
       targets: page,
@@ -105,6 +106,14 @@ export class MenuScene extends Phaser.Scene {
       const width = textWidth(text, ENTRY_SIZE) + 56;
       this.choices.add({ x: MIDDLE - width / 2, y: entryY(i) - 38, width, height: 52, pick });
     });
+    // A loudspeaker in the corner, silent or not.
+    const speaker = this.add.image(752, 402, speakerTexture(this, sound.on)).setScale(1 / RES);
+    this.page.add(speaker);
+    this.choices.add({ x: 728, y: 380, width: 48, height: 44, pick: () => sound.toggle() });
+    // M changes it too.
+    const show = () => speaker.active && speaker.setTexture(speakerTexture(this, sound.on));
+    this.events.on('update', show);
+    speaker.once('destroy', () => this.events.off('update', show));
     this.choices.focusOn(0);
   }
 
@@ -116,7 +125,7 @@ export class MenuScene extends Phaser.Scene {
 
   private collectedWords(): void {
     const total = WORDS.length;
-    const found = WORDS.filter((word) => words.isFound(word)).length;
+    const found = WORDS.filter((word) => words.isKnown(word)).length;
     this.page.add(handwriting(this, 560, 74, `${found} of ${total} found`, 28, { dark: 0.8 }));
 
     // Four columns, one for each type. The word that is pointed at tells what it does.
@@ -130,7 +139,7 @@ export class MenuScene extends Phaser.Scene {
       const middle = LEFT + 84 + column * 168;
       WORDS.filter((word) => word.type === type).forEach((word, i) => {
         const y = 174 + i * 40;
-        if (!words.isFound(word)) {
+        if (!words.isKnown(word)) {
           this.page.add(handwriting(this, middle, y, '?', 32, { align: 'center', dark: 0.75 }));
           return;
         }
@@ -218,7 +227,7 @@ function drawHowTo(pencil: Pencil): void {
     [['S', 'Space'], 'drop through a ruler'],
     [['B'], 'open your words'],
     [['R'], 'start again'],
-    [['Esc'], 'back to this menu'],
+    [['Esc', 'M'], 'this menu, sound on or off'],
   ];
   keys.forEach(([caps, text], i) => {
     const y = 114 + i * 30;
@@ -250,10 +259,16 @@ function drawHowTo(pencil: Pencil): void {
     pencil.write(after, end + 56, y, 29);
   };
   example(237, 'sword', 'BIG sword');
-  example(267, 'slide', 'slide quickly');
 
-  const tips = ['A verb breaks when its marks run out.', 'Strike down in the air to bounce.', 'Jump out of a slide to fly far.', 'Parry in the air to fly up.', 'Walk off the last page to turn it.'];
-  tips.forEach((tip, i) => pencil.write(tip, x, 300 + i * 28.5, 25));
+  const tips = [
+    `You can carry ${MAX_WORDS} words.`,
+    'Enemies can wear words and drop them.',
+    'A missed parry needs a moment.',
+    'Parry in the air to fly up.',
+    'Strike down in the air to bounce.',
+    'Jump out of a slide to fly far.',
+  ];
+  tips.forEach((tip, i) => pencil.write(tip, x, 267 + i * 28.5, 23));
 }
 
 /** A computer mouse with one button shaded. */
@@ -281,5 +296,18 @@ function drawMobs(pencil: Pencil): void {
   MOBS.forEach((_, i) => {
     const { x, y } = frameOf(i);
     pencil.box(x, y, FRAME.width, FRAME.height, { width: 2.2, dark: 0.9 });
+  });
+}
+
+function speakerTexture(scene: Phaser.Scene, on: boolean): string {
+  return drawnTexture(scene, `speaker:${on}`, 44, 36, (pencil) => {
+    const line = { width: 2.2, dark: 1.2, wobble: 0.5, taper: false };
+    pencil.stroke([{ x: 5, y: 13 }, { x: 12, y: 13 }, { x: 21, y: 5 }, { x: 21, y: 31 }, { x: 12, y: 23 }, { x: 5, y: 23 }, { x: 5, y: 13 }], line);
+    if (on) {
+      for (const far of [8, 14]) pencil.stroke(Array.from({ length: 7 }, (_, i) => ({ x: 20 + Math.cos((i - 3) * 0.28) * far, y: 18 + Math.sin((i - 3) * 0.28) * far })), line);
+    } else {
+      pencil.stroke([{ x: 28, y: 12 }, { x: 40, y: 24 }], line);
+      pencil.stroke([{ x: 40, y: 12 }, { x: 28, y: 24 }], line);
+    }
   });
 }

@@ -5,6 +5,7 @@ import { cellAt, level } from './level';
 import type { Mob } from './Mob';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
+import { sound } from './sound';
 import { drawnTexture } from './ui';
 
 const RETURN_SPEED = 520;
@@ -31,6 +32,8 @@ export interface ShotPlan {
   spin?: number;
   /** Sent back, it also makes the enemy dizzy. */
   stuns?: boolean;
+  /** He cannot bounce off it. */
+  sharp?: boolean;
 }
 
 /** A drop of ink, aimed at a spot. */
@@ -89,13 +92,13 @@ export class Shot {
       return undefined;
     }
     const { strike } = player;
-    if (strike?.aim === 'down' && this.within(strike.left, strike.top, strike.right, strike.bottom)) {
+    if (!this.plan.sharp && strike?.aim === 'down' && this.within(strike.left, strike.top, strike.right, strike.bottom)) {
       player.bounce();
       this.splash();
       return 'bounced';
     }
     if (this.wait > 0 || !this.hits(player)) return undefined;
-    const result = player.takeHit({ x: this.x - this.vx, y: this.y - this.vy });
+    const result = this.shooter.strikeHim(player, { x: this.x - this.vx, y: this.y - this.vy });
     if (result === 'hurt' || result === 'blocked') this.splash();
     if (result === 'hurt') return 'hurt';
     if (result !== 'parried') return undefined;
@@ -151,6 +154,7 @@ export class Shot {
 
   splash(): void {
     if (this.gone) return;
+    sound.play('splash');
     dust(this.scene, this.x, this.y, 6);
     this.remove();
   }

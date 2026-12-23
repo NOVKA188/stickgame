@@ -4,13 +4,23 @@ import { level } from '../level';
 import { LEVELS } from '../levels';
 import { forgetOtherPages, pageCount, pageTexture } from '../pages';
 import { drawPaper } from '../paper';
-import { drawnTexture, useViewCoordinates } from '../ui';
+import { textWidth } from '../pencil';
+import { rubAway } from '../rubber';
+import { sound } from '../sound';
+import { drawnTexture, handwriting, useViewCoordinates } from '../ui';
+import { words, WORDS } from '../words';
 
-/** Turns the page to another level: an empty sheet covers the screen while the new pages are drawn. */
+/**
+ * Turns the page to another level: an empty sheet covers the screen while the new pages are drawn.
+ * After the last level that is the first one again. All his words are erased, and the menu opens.
+ */
 export class TurnScene extends Phaser.Scene {
   private toDraw: number[] = [];
   private drawing = false;
   private way = 1;
+  private theEnd = false;
+  /** The words on the last page are not erased yet. */
+  private erasing = false;
   private sheet!: Phaser.GameObjects.Image;
 
   constructor() {
@@ -23,8 +33,11 @@ export class TurnScene extends Phaser.Scene {
     this.way = way;
     this.drawing = false;
     this.scene.pause('game');
-    const index = level.index + way;
-    this.sheet = this.add.image(0, 0, this.emptySheet(LEVELS[index].paper === 'squared'));
+    this.theEnd = !level.has(way);
+    this.erasing = this.theEnd;
+    const index = this.theEnd ? 0 : level.index + way;
+    this.sheet = this.add.image(0, 0, this.emptySheet(!this.theEnd && LEVELS[index].paper === 'squared'));
+    sound.play('page');
     this.flip('in', () => {
       // Its pictures can only be thrown away once it has really stopped using them.
       this.scene.get('game').events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -33,6 +46,32 @@ export class TurnScene extends Phaser.Scene {
         this.drawing = true;
       });
       this.scene.stop('game');
+      if (this.theEnd) this.eraseWords();
+    });
+  }
+
+  /** "the end", and below it the words he carried. An eraser takes them, one after the other. */
+  private eraseWords(): void {
+    this.scene.stop('hud');
+    handwriting(this, VIEW_W / 2, 196, 'the end', 84, { align: 'center' });
+    const carried = WORDS.filter((word) => words.isFound(word));
+    const size = 34;
+    const gap = 26;
+    const width = carried.reduce((sum, { text }) => sum + textWidth(text, size) + gap, -gap);
+    let x = (VIEW_W - width) / 2;
+    carried.forEach(({ text }, i) => {
+      const [left, long] = [x, textWidth(text, size)];
+      const image = handwriting(this, left, 276, text, size);
+      this.time.delayedCall(1300 + i * 420, () => {
+        rubAway(this, left, 276, long, 9);
+        this.tweens.add({ targets: image, alpha: 0, duration: 380 });
+      });
+      x += long + gap;
+    });
+    // On the page it takes a while, but they are gone from now on.
+    words.startOver();
+    this.time.delayedCall(2300 + carried.length * 420, () => {
+      this.erasing = false;
     });
   }
 
@@ -46,7 +85,12 @@ export class TurnScene extends Phaser.Scene {
       pageTexture(this, page);
       return;
     }
+    if (this.erasing) return;
     this.drawing = false;
+    if (this.theEnd) {
+      this.scene.launch('menu', { overGame: true });
+      return;
+    }
     this.scene.launch('game', { from: this.way });
     this.time.delayedCall(60, () => this.flip('out', () => this.scene.stop()));
   }

@@ -1,8 +1,19 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { RES } from './config';
-import { curve, type Pt } from './pencil';
+import { curve, Pencil, seeded, type Pt } from './pencil';
 import { drawnTexture, handwriting } from './ui';
 import type { Word } from './words';
+
+/** Some people get sick when the screen shakes, and tell their computer so. */
+const STEADY = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Shakes the page. `power` is about how many pixels. With a direction it is a push that way instead. */
+export function shake(scene: Phaser.Scene, power: number, time = 120, way?: Pt): void {
+  if (STEADY) return;
+  const { main } = scene.cameras;
+  const [x, y] = way ? [Math.abs(way.x) + 0.2, Math.abs(way.y) + 0.2] : [1, 1];
+  main.shake(time, new Phaser.Math.Vector2((power * x * main.zoom) / main.width, (power * y * main.zoom) / main.height), true);
+}
 
 /** A burst of pencil lines where a hit lands or is blocked. */
 export function spark(scene: Phaser.Scene, x: number, y: number, size = 1): void {
@@ -63,5 +74,125 @@ export function snapWord(scene: Phaser.Scene, x: number, y: number, word: Word):
     half.setPosition(half.x + half.displayWidth / 2, half.y + half.displayHeight / 2).setOrigin(0.5);
     scene.tweens.add({ targets: half, angle: side * 38, x: half.x + side * 26, duration: 800, ease: 'Quad.out' });
     scene.tweens.add({ targets: half, y: half.y + 70, alpha: 0, delay: 180, duration: 620, ease: 'Quad.in', onComplete: () => half.destroy() });
+  }
+}
+
+/** A ragged star, like in a comic, where something is hit. It points where the hit goes. */
+export function impact(scene: Phaser.Scene, x: number, y: number, way: Pt, size = 1): void {
+  const key = drawnTexture(scene, 'impact', 130, 90, (pencil) => {
+    const points = Array.from({ length: 19 }, (_, i) => {
+      const angle = (i / 18) * Math.PI * 2;
+      const far = i % 2 ? 0.42 : i % 4 ? 0.82 : 1;
+      return { x: 52 + Math.cos(angle) * far * (Math.cos(angle) > 0 ? 58 : 32), y: 45 + Math.sin(angle) * far * 32 };
+    });
+    pencil.fillShape(points);
+    pencil.stroke(points, { width: 3, dark: 1.7, wobble: 0.4, taper: false });
+  });
+  const image = scene.add.image(x, y, key).setOrigin(0.4, 0.5).setRotation(Math.atan2(way.y, way.x)).setScale((0.45 * size) / RES);
+  scene.tweens.add({ targets: image, scale: size / RES, duration: 70, ease: 'Cubic.out' });
+  scene.tweens.add({ targets: image, alpha: 0, delay: 90, duration: 90, onComplete: () => image.destroy() });
+}
+
+/** Scraps of paper that fly off, mostly `away` to this side, and flutter down. */
+export function scraps(scene: Phaser.Scene, x: number, y: number, count: number, away = 0): void {
+  for (let i = 0; i < count; i++) {
+    const key = drawnTexture(scene, `scrap:${i % 5}`, 26, 26, (pencil, _ctx, rnd) => {
+      const points = Array.from({ length: 5 }, (_, k) => {
+        const angle = (k / 5) * Math.PI * 2 + rnd() * 0.6;
+        const far = 5 + rnd() * 5;
+        return { x: 13 + Math.cos(angle) * far, y: 13 + Math.sin(angle) * far };
+      });
+      pencil.fillShape(points);
+      pencil.stroke([...points, points[0]], { width: 1.7, dark: 1.2, wobble: 0.4, taper: false });
+      pencil.stroke([points[0], points[2]], { width: 1.4, dark: 0.7, wobble: 0.6 });
+    });
+    const image = scene.add.image(x, y, key).setScale((0.7 + Math.random() * 0.6) / RES).setRotation(Math.random() * 6);
+    const far = (Math.random() - 0.5) * 170 + away * (50 + Math.random() * 90);
+    const up = 30 + Math.random() * 80;
+    const time = 700 + Math.random() * 400;
+    scene.tweens.add({ targets: image, x: x + far, rotation: image.rotation + far / 14, duration: time, ease: 'Quad.out' });
+    scene.tweens.add({ targets: image, y: y - up, duration: time * 0.35, ease: 'Quad.out' });
+    scene.tweens.add({ targets: image, y: y + 50 + Math.random() * 30, delay: time * 0.35, duration: time * 0.65, ease: 'Sine.in' });
+    scene.tweens.add({ targets: image, alpha: 0, delay: time * 0.75, duration: time * 0.25, onComplete: () => image.destroy() });
+  }
+}
+
+/** Two hard strokes: crossed out. */
+export function crossOut(scene: Phaser.Scene, x: number, y: number, width: number, height: number): void {
+  [1, -1].forEach((lean, i) => {
+    const key = drawnTexture(scene, `cross:${lean}`, 120, 120, (pencil) => {
+      const line = [{ x: 8, y: 60 - lean * 46 }, { x: 60, y: 62 }, { x: 112, y: 60 + lean * 46 }];
+      for (const shift of [-2.5, 0, 2.5]) pencil.stroke(line.map((p) => ({ x: p.x, y: p.y + shift })), { width: 5, dark: 1.9, wobble: 1.4 });
+    });
+    const image = scene.add.image(x, y, key).setScale((width * 1.25) / 120 / RES, (height * 1.25) / 120 / RES).setVisible(false);
+    scene.time.delayedCall(i * 55, () => image.setVisible(true));
+    scene.tweens.add({ targets: image, alpha: 0, delay: 230, duration: 200, onComplete: () => image.destroy() });
+  });
+}
+
+/** One half of a picture, ripped from top to bottom. */
+function rippedHalf(scene: Phaser.Scene, key: string, side: -1 | 1): string {
+  const name = `${key}:ripped:${side}`;
+  if (scene.textures.exists(name)) return name;
+  const source = scene.textures.get(key).getSourceImage() as HTMLCanvasElement;
+  const texture = scene.textures.createCanvas(name, source.width, source.height)!;
+  const { context: ctx } = texture;
+  const [width, height] = [source.width / RES, source.height / RES];
+  ctx.scale(RES, RES);
+  const edge = Array.from({ length: 12 }, (_, i) => ({ x: width / 2 + (i % 2 ? 5 : -5), y: (i / 11) * height }));
+  ctx.beginPath();
+  for (const { x, y } of edge) ctx.lineTo(x, y);
+  ctx.lineTo(side < 0 ? 0 : width, height);
+  ctx.lineTo(side < 0 ? 0 : width, 0);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(source, 0, 0, width, height);
+  // Only where there is something to rip.
+  ctx.globalCompositeOperation = 'source-atop';
+  new Pencil(ctx, seeded(5)).stroke(edge, { width: 3, dark: 1.3, wobble: 0.3, taper: false });
+  texture.refresh();
+  return name;
+}
+
+/** Pictures that are done for fly off after `wait` milliseconds, turn over and fall. A single one is ripped in two first. */
+export function breakApart(scene: Phaser.Scene, images: Phaser.GameObjects.Image[], away = 0, wait = 0): void {
+  const rip = images.length === 1;
+  for (const image of images) {
+    const { translateX, translateY, rotation, scaleX, scaleY } = image.getWorldTransformMatrix().decomposeMatrix() as Record<string, number>;
+    for (const side of rip ? ([-1, 1] as const) : [Math.random() < 0.5 ? (-1 as const) : (1 as const)]) {
+      const key = rip ? rippedHalf(scene, image.texture.key, side) : image.texture.key;
+      const piece = scene.add.image(translateX, translateY, key).setOrigin(image.originX, image.originY).setRotation(rotation).setScale(scaleX, scaleY);
+      // A picture that looks left is mirrored, and so are its halves.
+      const way = rip && scaleX * scaleY < 0 ? -side : side;
+      const [far, up] = [rip ? 24 + Math.random() * 26 : 60 + Math.random() * 90, rip ? 34 + Math.random() * 24 : 70 + Math.random() * 50];
+      const time = rip ? 620 : 1300;
+      scene.tweens.add({ targets: piece, x: piece.x + way * far + away * 46, rotation: rotation + way * (rip ? 1.1 : 2), delay: wait, duration: time });
+      scene.tweens.add({ targets: piece, y: piece.y - up, delay: wait, duration: time * 0.32, ease: 'Quad.out' });
+      scene.tweens.add({ targets: piece, y: piece.y + (rip ? 60 : 160), alpha: 0, delay: wait + time * 0.32, duration: time * 0.68, ease: 'Quad.in', onComplete: () => piece.destroy() });
+    }
+  }
+}
+
+/** A ring that jumps outwards when he blocks something. */
+export function parryRing(scene: Phaser.Scene, x: number, y: number): void {
+  const key = drawnTexture(scene, 'parry-ring', 150, 150, (pencil) => {
+    for (const [radius, dark] of [[66, 1.6], [58, 0.9]]) {
+      const points = Array.from({ length: 41 }, (_, i) => ({ x: 75 + Math.cos((i / 40) * Math.PI * 2) * radius, y: 75 + Math.sin((i / 40) * Math.PI * 2) * radius }));
+      pencil.stroke(points, { width: 3.4, dark, wobble: 1.6, taper: false });
+    }
+  });
+  const image = scene.add.image(x, y, key).setScale(0.5 / RES);
+  scene.tweens.add({ targets: image, scale: 1.35 / RES, duration: 260, ease: 'Cubic.out' });
+  scene.tweens.add({ targets: image, alpha: 0, delay: 90, duration: 170, onComplete: () => image.destroy() });
+}
+
+/** The lines of his guard drop: it blocked nothing. `key` is the picture of the whole guard. */
+export function brokenGuard(scene: Phaser.Scene, x: number, y: number, key: string): void {
+  for (const [col, row] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const image = scene.add.image(x, y, key).setScale(1 / RES);
+    image.setCrop((col * image.width) / 2, (row * image.height) / 2, image.width / 2, image.height / 2);
+    const side = col ? 1 : -1;
+    scene.tweens.add({ targets: image, x: x + side * 16, angle: side * 24, duration: 330 });
+    scene.tweens.add({ targets: image, y: y + 42, alpha: 0, duration: 330, ease: 'Quad.in', onComplete: () => image.destroy() });
   }
 }

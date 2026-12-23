@@ -11,20 +11,24 @@ export interface MobKind {
   /** Size of the box that hits and can be hit. */
   width: number;
   height: number;
+  /** Words it can wear (see WORN in config.ts). */
+  wears?: string[];
+  /** A word it always has with it, and how likely it drops it. */
+  drops?: { word: string; chance: number };
 }
 
 /** Every kind of enemy. How each one behaves is in Mob.ts, and how it looks in mobArt.ts. For the bosses that is Boss.ts and bossArt.ts. */
 export const MOBS: MobKind[] = [
-  { id: 'scribble', name: 'scribble', letter: 'S', health: 2, width: 30, height: 40 },
-  { id: 'inkBottle', name: 'ink bottle', letter: 'I', health: 2, width: 30, height: 36 },
-  { id: 'eraser', name: 'eraser', letter: 'E', health: 6, width: 52, height: 44 },
-  { id: 'crane', name: 'paper crane', letter: 'C', health: 2, width: 40, height: 36 },
-  { id: 'pen', name: 'click pen', letter: 'N', health: 3, width: 22, height: 58 },
-  { id: 'plane', name: 'paper plane', letter: 'A', health: 1, width: 32, height: 32 },
-  { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46 },
-  { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22 },
-  { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66 },
-  { id: 'stapler', name: 'stapler', letter: 'K', health: 112, width: 130, height: 60 },
+  { id: 'scribble', name: 'scribble', letter: 'S', health: 2, width: 30, height: 40, wears: ['big', 'light', 'bouncy', 'sticky', 'quickly', 'dangerously', 'forever'] },
+  { id: 'inkBottle', name: 'ink bottle', letter: 'I', health: 2, width: 30, height: 36, wears: ['big', 'bouncy', 'sticky', 'quickly', 'dangerously', 'forever'] },
+  { id: 'eraser', name: 'eraser', letter: 'E', health: 6, width: 52, height: 44, wears: ['big', 'bouncy', 'sticky', 'quickly', 'dangerously', 'forever'], drops: { word: 'hammer', chance: 0.45 } },
+  { id: 'crane', name: 'paper crane', letter: 'C', health: 2, width: 40, height: 36, wears: ['light', 'quickly', 'sticky', 'dangerously'], drops: { word: 'umbrella', chance: 0.35 } },
+  { id: 'pen', name: 'click pen', letter: 'N', health: 3, width: 22, height: 58, wears: ['big', 'quickly', 'dangerously', 'forever'], drops: { word: 'upwards', chance: 0.45 } },
+  { id: 'plane', name: 'paper plane', letter: 'A', health: 1, width: 32, height: 32, wears: ['quickly', 'sticky', 'dangerously'], drops: { word: 'boomerang', chance: 0.35 } },
+  { id: 'fortuneTeller', name: 'fortune teller', letter: 'F', health: 3, width: 46, height: 46, wears: ['big', 'light', 'sticky', 'quickly', 'dangerously', 'forever'] },
+  { id: 'pushpin', name: 'pushpin', letter: 'T', health: 2, width: 30, height: 22, wears: ['quickly', 'sticky', 'dangerously'] },
+  { id: 'compass', name: 'compass', letter: 'O', health: 4, width: 36, height: 66, wears: ['light', 'quickly', 'sticky', 'dangerously', 'forever'] },
+  { id: 'stapler', name: 'stapler', letter: 'K', health: 98, width: 130, height: 60 },
   { id: 'calculator', name: 'calculator', letter: 'U', health: 170, width: 80, height: 122 },
 ];
 

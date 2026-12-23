@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { RES, TILE } from './config';
 import { dust } from './effects';
 import { level, placesOf, type DoorLetter } from './level';
+import { sound } from './sound';
 import { drawnTexture } from './ui';
 
 const WIDTH = 34;
@@ -31,6 +32,7 @@ export class Door {
   move(shut: boolean): void {
     if (level.isShut(this.letter) === shut) return;
     level.setDoor(this.letter, shut);
+    sound.play('door');
     for (const { x, y } of this.cells) {
       const [col, row] = [Math.floor(x / TILE), y / TILE - 1];
       if (shut) this.solid.putTileAt(0, col, row);

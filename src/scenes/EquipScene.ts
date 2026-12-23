@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { RES, VIEW_H, VIEW_W } from '../config';
-import { textWidth } from '../pencil';
-import { Choices, drawnTexture, tallyImage, useViewCoordinates, wordImage } from '../ui';
+import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
+import { tallyWidth, textWidth } from '../pencil';
+import { sound } from '../sound';
+import { Choices, drawnTexture, handwriting, tallyImage, useViewCoordinates, wordImage, type Choice } from '../ui';
 import { PHRASE_ORDER, words, WORD_TYPES, type Word } from '../words';
 
 const W = 720;
@@ -24,6 +25,7 @@ export class EquipScene extends Phaser.Scene {
 
   create(): void {
     useViewCoordinates(this);
+    sound.play('page');
     this.sheet = undefined;
     this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x2a2620, 0.45).setOrigin(0).setInteractive();
     this.build(VIEW_H);
@@ -55,8 +57,10 @@ export class EquipScene extends Phaser.Scene {
     const choices = new Choices(this, sheet);
     let count = 0;
     let focusIndex = 0;
+    const crosses: Choice[] = [];
     const addChoice = (word: Word, x: number, top: number, width: number, height: number) => {
       const pick = () => {
+        sound.play('click');
         words.toggle(word);
         this.build(sheet.y, word);
       };
@@ -71,10 +75,18 @@ export class EquipScene extends Phaser.Scene {
       words.foundOf(type).forEach((word, i) => {
         const baseline = LIST_Y + 68 + i * 38;
         const broken = words.isBroken(word);
-        sheet.add(wordImage(this, middle, baseline, word, 30, 'center').setAlpha(word === equipped || broken ? 0.3 : 1));
+        // In the middle of the column, but it leaves room for the cross.
+        const width = textWidth(word.text, 30);
+        const tally = word.uses && !broken ? 10 + tallyWidth(words.usesLeft(word), 14) : 0;
+        const start = tally ? left + COLUMN - 42 - width - tally : Math.min(middle - width / 2, left + COLUMN - 42 - width);
+        sheet.add(wordImage(this, start, baseline, word, 30).setAlpha(word === equipped || broken ? 0.3 : 1));
+        // The little cross throws it away.
+        const cross = left + COLUMN - 24;
+        sheet.add(this.add.image(cross, baseline - 9, crossTexture(this)).setScale(1 / RES));
+        crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: 24, pick: () => this.throwAway(word) });
         if (broken) return;
-        if (word.uses) sheet.add(tallyImage(this, middle + textWidth(word.text, 30) / 2 + 10, baseline, words.usesLeft(word), 14));
-        const index = addChoice(word, left + 14, baseline - 27, COLUMN - 28, 38);
+        if (tally) sheet.add(tallyImage(this, start + width + 10, baseline, words.usesLeft(word), 14));
+        const index = addChoice(word, start - 14, baseline - 27, width + tally + 24, 38);
         if (word === focus) focusIndex = index;
       });
       if (equipped) {
@@ -84,7 +96,15 @@ export class EquipScene extends Phaser.Scene {
         addChoice(equipped, left + 10, BLANK_Y - 44, COLUMN - 20, 50);
       }
     });
+    for (const cross of crosses) choices.add(cross);
+    sheet.add(handwriting(this, W - 62, 38, `${words.count} / ${MAX_WORDS}`, 28));
     choices.focusOn(focusIndex);
+  }
+
+  private throwAway(word: Word): void {
+    sound.play('snap');
+    words.drop(word);
+    this.build(this.sheet!.y);
   }
 
   private background(): string {
@@ -105,4 +125,10 @@ export class EquipScene extends Phaser.Scene {
       });
     });
   }
+}
+
+function crossTexture(scene: Phaser.Scene): string {
+  return drawnTexture(scene, 'small-cross', 18, 18, (pencil) => {
+    for (const lean of [-1, 1]) pencil.stroke([{ x: 9 - lean * 4.5, y: 4.5 }, { x: 9 + lean * 4.5, y: 13.5 }], { width: 1.9, dark: 1, wobble: 0.3 });
+  });
 }

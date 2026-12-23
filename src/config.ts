@@ -73,9 +73,11 @@ export const HEALTH = {
 
 /** Right mouse button. A hit during the window is blocked, wherever it comes from, and the attacker is dizzy or gets it back. */
 export const PARRY = {
-  window: 0.22,
-  /** After a parry that blocked nothing, he cannot parry or attack for this long. */
-  rest: 0.32,
+  /** 8 of the 60 steps in a second. */
+  window: 0.13,
+  /** After a parry that blocked nothing, he cannot attack for this long, and not parry again until the cooldown is over. */
+  rest: 0.25,
+  cooldown: 0.9,
   /** Blocking in the air throws him this high. */
   launchHeight: 170,
   /** Nothing can hurt him for this long after blocking a hit. */
@@ -156,6 +158,33 @@ export const BOOMERANG = { speed: 620, range: 235, bigRange: 320, returnSpeed: 6
 
 /** Holding Space in the air with the umbrella: how fast he comes down, and how far from straight above a hit is still kept off, in degrees. */
 export const FLOAT = { speed: 95, big: 72, light: 58, covers: 68 };
+
+/** How many different words he can carry. The rest has to stay where it is. */
+export const MAX_WORDS = 6;
+
+/** Words that enemies wear. Each one changes what they can do (see Mob.ts), and they may lose it when they are beaten. */
+export const WORN = {
+  /** How likely an enemy wears a word: in the first level, in the second, and so on. */
+  chance: [0.3, 0.45],
+  /** How likely it drops the word it wears. */
+  drop: 0.6,
+  /** "BIG": how much bigger, and how many times the health. */
+  bigSize: 1.4,
+  bigHealth: 2,
+  /** "quickly": it warns and rests in this share of the time. */
+  quickly: 0.65,
+  /** "light": it hops away from a strike, and needs this many seconds before it can do that again. */
+  dodgeRest: 2.4,
+  /** "bouncy": how fast it hops up. */
+  hop: 370,
+  /** "sticky": how long he can hardly move after it hit him, and the share of his speed that is left. */
+  stickyTime: 1.5,
+  stickySpeed: 0.4,
+  /** "dangerously": how many letters its hits erase. */
+  letters: 2,
+  /** "forever": how long it lies there before it gets up again, once, with half of its health. */
+  downTime: 1.1,
+};
 
 export const COLORS = {
   paper: '#fbf7ec',

@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
 import { RES } from './config';
 import { CALCULATOR_ORIGIN, calculatorBody, calculatorDisplay, HINGE, SCREEN, signTexture, STAPLER_ORIGIN, staplerPart, stapleTexture, waveTexture, type Display, type Sign } from './bossArt';
-import { dust, spark } from './effects';
+import { breakApart, dust, scraps, shake, spark } from './effects';
 import { level } from './level';
-import { Mob, type Arena } from './Mob';
+import { Mob, type Arena, type State } from './Mob';
 import { warningMarks } from './mobArt';
-import type { BossId, MobKind } from './mobs';
+import { mobBook, type BossId, type MobKind } from './mobs';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
 import { towards } from './Shot';
+import { sound } from './sound';
 
 /** One of the attacks of a boss. Times are seconds. */
 interface Move {
@@ -32,6 +33,9 @@ interface Move {
 const HASTE = 0.8;
 /** How long the wind-up takes. */
 const WIND_UP = 0.2;
+/** How annoyed it is when he strikes down on it: 1 more every time, and it forgets one in this many seconds. */
+const ANNOYED = 1.5;
+const FORGETS = 2.5;
 /** Seconds a shot hangs in front of the boss before it flies. */
 const APPEARS = 0.18;
 /** What a shot does to a boss that gets it back. */
@@ -47,7 +51,9 @@ export abstract class Boss extends Mob {
   protected dizzyDamage = 1.5;
   protected touchHurts: 'attack' | 'never' = 'attack';
   protected abstract moves: Record<string, Move>;
-  /** The attack it warns of, or does. */
+  /** What it shoots up at him when he jumps on it again and again. */
+  protected abstract thorn(): string;
+  /** The attack it warns of, or does. One of `moves`, or 'above'. */
   protected move = '';
   protected asleep = true;
   /** Its picture is made of parts, so they can move. */
@@ -62,6 +68,28 @@ export abstract class Boss extends Mob {
   private second = false;
   /** Seconds until glue works on it again. */
   private glueproof = 0;
+  private annoyed = 0;
+  private volleys = 0;
+  /** Bouncing on its head is fine once or twice. Then two rows of thorns shoot up, so he has to come down next to it. */
+  private above: Move = {
+    ready: 0.42,
+    rest: 0.6,
+    touch: false,
+    begin: () => {
+      this.volleys = 0;
+      this.annoyed = 0;
+    },
+    during: (time) => {
+      if (this.volleys < 2 && time >= this.volleys * 0.2) {
+        for (const side of [-1, 0, 1]) {
+          this.arena.shoot(this, { texture: this.thorn(), x: this.x + side * 28, y: this.y - this.bodyH - 6, vx: side * (90 + this.volleys * 70), vy: -600, halfW: 12, halfH: 12, damage: RETURNED, sharp: true });
+        }
+        this.volleys++;
+        this.squash = 0.86;
+      }
+      return time > 0.4;
+    },
+  };
 
   constructor(arena: Arena, kind: MobKind, x: number, feetY: number) {
     super(arena, kind, x, feetY);
@@ -84,12 +112,17 @@ export abstract class Boss extends Mob {
     return this.health <= this.kind.health / 2;
   }
 
+  private get current(): Move {
+    return this.move === 'above' ? this.above : this.moves[this.move];
+  }
+
   protected get haste(): number {
     return this.angry ? HASTE : 1;
   }
 
   wake(): void {
     this.asleep = false;
+    sound.play('roar');
     this.facePlayer();
     this.body.setVelocityY(-260);
     this.become('calm', 1);
@@ -105,6 +138,8 @@ export abstract class Boss extends Mob {
     const { body } = this;
     const { player } = this.arena;
     const standing = body.blocked.down;
+    this.annoyed = Math.max(0, this.annoyed - dt / FORGETS);
+    if (this.annoyed >= ANNOYED && this.move !== 'above' && this.state !== 'attack') this.shakeOff();
     switch (this.state) {
       case 'calm':
         if (standing) this.prowl(dt);
@@ -114,14 +149,14 @@ export abstract class Boss extends Mob {
         break;
       case 'ready':
         if (standing) body.setVelocityX(0);
-        if (this.timer < WIND_UP) this.moves[this.move].windUp?.();
+        if (this.timer < WIND_UP) this.current.windUp?.();
         if (this.timer > 0) return;
         this.spent = 0;
         this.become('attack');
-        this.moves[this.move].begin();
+        this.current.begin();
         break;
       case 'attack': {
-        const move = this.moves[this.move];
+        const move = this.current;
         this.spent += dt;
         if (!move.during(this.spent) || this.state !== 'attack') return;
         body.setVelocityX(0);
@@ -139,6 +174,17 @@ export abstract class Boss extends Mob {
     }
   }
 
+  protected trodden(): void {
+    if (this.state !== 'dizzy') this.annoyed++;
+  }
+
+  private shakeOff(): void {
+    this.move = 'above';
+    this.touchHurts = 'never';
+    this.second = false;
+    this.become('ready', this.above.ready * this.haste);
+  }
+
   private prepare(): void {
     this.facePlayer();
     const distance = Math.abs(this.arena.player.x - this.x);
@@ -148,6 +194,12 @@ export abstract class Boss extends Mob {
     this.bag = this.bag.filter((name) => name !== this.move);
     this.touchHurts = this.moves[this.move].touch ? 'attack' : 'never';
     this.become('ready', this.moves[this.move].ready * this.haste);
+  }
+
+  protected become(state: State, time = 0): void {
+    // Only until it is over: then he can annoy it again.
+    if (state !== 'ready' && state !== 'attack' && this.move === 'above') this.move = '';
+    super.become(state, time);
   }
 
   /** It is too big to be held for long, and then not again right away. */
@@ -161,31 +213,33 @@ export abstract class Boss extends Mob {
     if (this.asleep || this.gone) return;
     const wasAngry = this.angry;
     super.takeDamage(amount, push);
-    if (this.gone) this.fallApart();
-    else if (this.angry && !wasAngry) {
-      this.scene.cameras.main.shake(350, 0.007);
-      dust(this.scene, this.x, this.y - this.bodyH, 12);
-    }
+    if (this.gone || !this.angry || wasAngry) return;
+    shake(this.scene, 6, 350);
+    sound.play('roar');
+    dust(this.scene, this.x, this.y - this.bodyH, 12);
+    scraps(this.scene, this.x, this.y - this.bodyH, 8);
   }
 
   /** Its parts fly off in all directions. */
-  private fallApart(): void {
+  protected die(): void {
     const { scene } = this;
-    this.arena.freeze(260);
-    scene.cameras.main.shake(400, 0.01);
+    this.gone = true;
+    mobBook.beat(this.kind.id);
+    this.arena.freeze(320);
+    shake(scene, 9, 500);
+    sound.play('kill');
+    sound.play('slam');
+    sound.play('win');
     dust(scene, this.x, this.y - 40, 26);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       const at = { x: this.x + (Math.random() - 0.5) * 130, y: this.y - 20 - Math.random() * this.bodyH };
-      scene.time.delayedCall(i * 90, () => spark(scene, at.x, at.y, 1.2));
+      scene.time.delayedCall(i * 90, () => {
+        spark(scene, at.x, at.y, 1.2);
+        scraps(scene, at.x, at.y, 4);
+      });
     }
-    for (const part of this.parts.list as Phaser.GameObjects.Image[]) {
-      const { translateX, translateY, rotation, scaleX, scaleY } = part.getWorldTransformMatrix().decomposeMatrix() as Record<string, number>;
-      const piece = scene.add.image(translateX, translateY, part.texture.key).setOrigin(part.originX, part.originY).setRotation(rotation).setScale(scaleX, scaleY);
-      const way = Math.random() < 0.5 ? -1 : 1;
-      scene.tweens.add({ targets: piece, x: piece.x + way * (60 + Math.random() * 90), rotation: rotation + way * 2, duration: 1300 });
-      scene.tweens.add({ targets: piece, y: piece.y - 70 - Math.random() * 50, duration: 420, ease: 'Quad.out' });
-      scene.tweens.add({ targets: piece, y: piece.y + 160, alpha: 0, delay: 420, duration: 880, ease: 'Quad.in', onComplete: () => piece.destroy() });
-    }
+    breakApart(scene, this.parts.list as Phaser.GameObjects.Image[], 0, 200);
+    this.arena.beaten(this);
   }
 
   protected draw(delta: number): void {
@@ -234,7 +288,8 @@ class Stapler extends Boss {
         if (facing > 0 ? body.blocked.right : body.blocked.left) {
           // Teeth first into the wall.
           this.arena.freeze(70);
-          this.scene.cameras.main.shake(140, 0.006);
+          shake(this.scene, 5, 140, { x: 1, y: 0 });
+          sound.play('slam');
           dust(this.scene, this.x + facing * 80, this.y - 30, 9);
           this.become('dizzy', 1.2);
           body.setVelocity(-facing * 130, -90);
@@ -257,7 +312,8 @@ class Stapler extends Boss {
       during: (time) => {
         if (time < 0.15 || !this.body.blocked.down) return false;
         this.squash = 0.68;
-        this.scene.cameras.main.shake(180, 0.008);
+        shake(this.scene, 6, 180, { x: 0, y: 1 });
+        sound.play('slam');
         for (const side of [-1, 1]) {
           dust(this.scene, this.x + side * 60, this.y, 5);
           this.arena.shoot(this, { texture: waveTexture(this.scene), x: this.x + side * 70, y: this.y - 18, vx: side * 300, vy: 0, halfW: 15, halfH: 11, damage: RETURNED, spin: 0, wait: APPEARS });
@@ -288,6 +344,10 @@ class Stapler extends Boss {
     this.jaw = 0;
   }
 
+  protected thorn(): string {
+    return stapleTexture(this.scene);
+  }
+
   protected prowl(dt: number): void {
     this.age += dt;
     const away = this.arena.player.x - this.x;
@@ -311,7 +371,8 @@ class Stapler extends Boss {
     const biting = move === 'bite' && (state === 'ready' || state === 'attack');
     const aiming = move === 'staples' && (state === 'ready' || state === 'attack');
     const chatter = 0.05 + 0.05 * Math.sin(this.age * 16);
-    const goal = this.asleep ? 0 : biting ? 0.62 : aiming ? 0.36 : state === 'dizzy' ? 0.45 : state === 'rest' ? 0.12 : chatter;
+    const upwards = move === 'above' && (state === 'ready' || state === 'attack');
+    const goal = this.asleep ? 0 : upwards ? 0.95 : biting ? 0.62 : aiming ? 0.36 : state === 'dizzy' ? 0.45 : state === 'rest' ? 0.12 : chatter;
     this.jaw = follow(this.jaw, goal, delta, goal < this.jaw ? 28 : 80);
     if (state === 'ready' && move === 'pounce') this.squash = follow(this.squash, 0.62, delta, 60);
     const flying = !this.body.blocked.down && !this.asleep;
@@ -350,7 +411,7 @@ class Calculator extends Boss {
     this.alarm.setPosition(0, -136);
   }
 
-  protected moves: Record<Sign, Move> = {
+  protected moves: Record<Exclude<Sign, 'power'>, Move> = {
     /** Plus signs fall from above. The one in the middle is for him. */
     plus: {
       ready: 0.6,
@@ -426,7 +487,8 @@ class Calculator extends Boss {
         this.falling = Math.min(1, time / FALL_TIME);
         if (time < FALL_TIME) return false;
         this.flat = true;
-        this.scene.cameras.main.shake(220, 0.01);
+        shake(this.scene, 8, 220, { x: 0, y: 1 });
+        sound.play('slam');
         for (const far of [60, 100, 140]) dust(this.scene, this.x + this.facing * far, this.y, 5);
         return true;
       },
@@ -440,6 +502,10 @@ class Calculator extends Boss {
   private throwSign(sign: 'plus' | 'minus' | 'times' | 'dot', plan: Omit<Parameters<Arena['shoot']>[1], 'texture' | 'damage'> & { damage?: number }): void {
     this.arena.shoot(this, { texture: signTexture(this.scene, sign), damage: RETURNED, spin: 0, wait: APPEARS, ...plan });
     this.squash = 0.9;
+  }
+
+  protected thorn(): string {
+    return signTexture(this.scene, 'power');
   }
 
   /** Hops closer, but not too close. */
@@ -487,7 +553,7 @@ class Calculator extends Boss {
     super.draw(delta);
     const { state, move } = this;
     const busy = state === 'ready' || state === 'attack';
-    const shows: Display = this.asleep ? 'off' : busy ? (move as Sign) : state === 'dizzy' ? 'error' : state === 'rest' ? 'tired' : 'eyes';
+    const shows: Display = this.asleep ? 'off' : busy ? (move === 'above' ? 'power' : (move as Sign)) : state === 'dizzy' ? 'error' : state === 'rest' ? 'tired' : 'eyes';
     // The view is mirrored when it faces left, but its signs should not be.
     this.display.setTexture(calculatorDisplay(this.scene, shows)).setScale(this.facing / RES, 1 / RES);
 
