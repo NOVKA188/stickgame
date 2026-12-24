@@ -198,6 +198,32 @@ export const SOUNDS = {
     k.noise({ at: 0.06, time: 0.06, from: 1100, to: 1700, loud: 0.3, narrow: 1.4 });
   },
   draw: (k) => k.noise({ time: 0.12, from: 1800, to: 4200, loud: 0.32, narrow: 1.6 }),
+  /** He folds himself, and unfolds again. */
+  fold: (k) => {
+    for (let i = 0; i < 4; i++) k.noise({ at: i * 0.045, time: 0.045, from: 2300 + i * 420, to: 3300 + i * 420, loud: 0.34, narrow: 1.2 });
+    k.noise({ at: 0.18, time: 0.26, from: 700, to: 1800, loud: 0.24, narrow: 0.8 });
+  },
+  unfold: (k) => {
+    for (let i = 0; i < 3; i++) k.noise({ at: i * 0.04, time: 0.04, from: 3300 - i * 500, to: 2300 - i * 400, loud: 0.3, narrow: 1.2 });
+  },
+  thread: (k) => k.noise({ time: 0.14, from: 2200, to: 5200, loud: 0.26, narrow: 2.4 }),
+  /** The clip at its end bites. */
+  clip: (k) => {
+    k.tone({ time: 0.05, from: 1900, to: 1500, loud: 0.28, wave: 'triangle' });
+    k.tone({ at: 0.03, time: 0.16, from: 220, to: 520, loud: 0.3, wave: 'triangle' });
+  },
+  /** Everything runs backwards. */
+  rewind: (k) => {
+    for (let i = 0; i < 6; i++) k.tone({ at: i * 0.05, time: 0.055, from: 1050 - i * 120, to: 1250 - i * 120, loud: 0.2, wave: 'triangle' });
+    k.noise({ time: 0.34, from: 3400, to: 900, loud: 0.26, narrow: 1.6 });
+  },
+  zap: (k) => {
+    for (let i = 0; i < 3; i++) k.tone({ at: i * 0.028, time: 0.03, from: 1500 - i * 260, to: 620, loud: 0.2, wave: 'square' });
+    k.noise({ time: 0.09, from: 5200, to: 2600, loud: 0.34, narrow: 0.8 });
+  },
+  lucky: (k) => {
+    [1319, 1661, 1976].forEach((from, i) => k.tone({ at: i * 0.045, time: 0.14, from, loud: 0.26, wave: 'triangle' }));
+  },
   /** Into the ink or out of it, and one stroke in it. */
   dip: (k) => {
     k.noise({ time: 0.2, from: 1400, to: 380, loud: 0.4, narrow: 0.7 });

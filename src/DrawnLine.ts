@@ -125,6 +125,10 @@ function lineTexture(scene: Phaser.Scene, width: number, adjective?: string): st
     if (adjective === 'burning') for (let x = 8; x < width; x += 15) pencil.stroke([{ x: x + 3, y: -1 }, { x, y: -7 }, { x: x - 4, y: -12 }], { width: 2, dark: 1.4, wobble: 0.3 });
     if (adjective === 'sticky') for (let x = 14; x < width; x += 26) pencil.stroke([{ x, y: 3 }, { x, y: 17 }], { width: 3.2, dark: 1.3, wobble: 0.2 });
     if (adjective === 'hungry') pencil.stroke(Array.from({ length: Math.round(width / 5) }, (_, i) => ({ x: 2 + i * 5, y: i % 2 ? 11 : 3 })), { width: 1.9, dark: 1.5, wobble: 0.1, taper: false });
+    if (adjective === 'electric') pencil.stroke(Array.from({ length: Math.round(width / 8) }, (_, i) => ({ x: 4 + i * 8, y: i % 2 ? -10 : -3 })), { width: 2, dark: 1.6, wobble: 0.1, taper: false });
+    if (adjective === 'magnetic') for (let x = 10; x < width; x += 14) pencil.stroke([{ x: x - 5, y: 19 }, { x, y: 7 }, { x: x + 5, y: 19 }], { width: 1.8, dark: 1.3, wobble: 0.2 });
+    if (adjective === 'angry') pencil.stroke(Array.from({ length: Math.round(width / 5) }, (_, i) => ({ x: 3 + i * 5, y: i % 2 ? -2 : -9 - (i % 3) * 2 })), { width: 2.2, dark: 1.7, wobble: 0.1, taper: false });
+    if (adjective === 'lucky') for (let x = 16; x < width; x += 36) for (const angle of [0.2, 1.25, 2.3]) pencil.stroke([{ x: x - Math.cos(angle) * 4, y: 12 - Math.sin(angle) * 4 }, { x: x + Math.cos(angle) * 4, y: 12 + Math.sin(angle) * 4 }], { width: 1.7, dark: 1.6, wobble: 0, taper: false });
     if (adjective === 'double') pencil.stroke([{ x: 4, y: 9 }, { x: width - 3, y: 9 }], line);
   });
 }

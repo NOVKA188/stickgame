@@ -355,6 +355,19 @@ function drawAdjective(pencil: Pencil, adjective: string | undefined, from: numb
     pencil.loop(eye, -half - 4, 3.2, { width: 1.8, dark: 1.6 });
     pencil.loop(eye + 1, -half - 4, 0.9, { width: 2, dark: 1.8 });
   }
+  if (adjective === 'electric') {
+    // Lightning jumps along it, on both sides.
+    for (const side of [-1, 1]) {
+      const points = Array.from({ length: 9 }, (_, i) => ({ x: at(0.05 + i * 0.12) + (i % 2 ? 3 : 0), y: side * (half + (i % 2 ? 9 : 2)) }));
+      pencil.stroke(points, { width: side < 0 ? 2.1 : 1.6, dark: side < 0 ? 1.7 : 1.2, wobble: 0.1, taper: false });
+    }
+  }
+  if (adjective === 'magnetic') drawMagnet(pencil, at(0.62), 0, Math.min(1.15, 0.72 + half * 0.05));
+  if (adjective === 'angry') drawAngryEyes(pencil, at(0.6), -half - 5);
+  if (adjective === 'lucky') {
+    drawClover(pencil, at(0.35), -half - 6, 0.9);
+    for (const [t, y] of [[0.68, -half - 5], [0.9, half + 6]]) for (const angle of [0, 1.05, 2.1]) pencil.stroke([{ x: at(t) - Math.cos(angle) * 3.6, y: y - Math.sin(angle) * 3.6 }, { x: at(t) + Math.cos(angle) * 3.6, y: y + Math.sin(angle) * 3.6 }], { width: 1.6, dark: 1.5, wobble: 0, taper: false });
+  }
   if (adjective === 'sticky') {
     // Glue runs down.
     for (const [t, far] of [[0.3, 9], [0.55, 14], [0.82, 7]]) {
@@ -363,6 +376,69 @@ function drawAdjective(pencil: Pencil, adjective: string | undefined, from: numb
       pencil.loop(x, half + far, 2, { width: 2.4, dark: 1.5 });
     }
   }
+}
+
+/** Two eyes under slanted brows, looking right. The middle between them is at x, y. */
+function drawAngryEyes(pencil: Pencil, x: number, y: number, size = 1): void {
+  for (const side of [-1, 1]) {
+    pencil.loop(x + side * 4.6 * size, y, 2.9 * size, { width: 1.7, dark: 1.6 });
+    pencil.loop(x + side * 4.6 * size + 0.8, y + 0.5, 0.8 * size, { width: 2, dark: 1.9 });
+    pencil.stroke([{ x: x + side * 9 * size, y: y - 7.5 * size }, { x: x + side * 1.4 * size, y: y - 3 * size }], { width: 2.5, dark: 1.8, wobble: 0.1, taper: false });
+  }
+}
+
+/** Four leaves on a stalk. */
+export function drawClover(pencil: Pencil, x: number, y: number, size = 1): void {
+  for (let i = 0; i < 4; i++) {
+    const turn = (i + 0.5) * (Math.PI / 2);
+    const at = (far: number, aside: number): Pt => ({ x: x + (Math.cos(turn) * far - Math.sin(turn) * aside) * size, y: y + (Math.sin(turn) * far + Math.cos(turn) * aside) * size });
+    const leaf = curve([at(0.5, 0), at(4.5, -4), at(8, -2.6), at(6.6, 0), at(8, 2.6), at(4.5, 4), at(0.5, 0)], 4);
+    pencil.fillShape(leaf);
+    pencil.stroke(leaf, { width: 1.7, dark: 1.6, wobble: 0.1, taper: false });
+  }
+  pencil.stroke(curve([{ x, y }, { x: x - 1 * size, y: y + 7 * size }, { x: x - 4.5 * size, y: y + 12 * size }], 5), { width: 1.9, dark: 1.5, wobble: 0.2 });
+}
+
+/** A horseshoe magnet, open to the right, with the lines it pulls with. */
+function drawMagnet(pencil: Pencil, x: number, y: number, size = 1): void {
+  const bow = (r: number): Pt[] => [
+    { x: x + 7 * size, y: y - r * size },
+    ...Array.from({ length: 13 }, (_, i) => ({ x: x - Math.sin((i / 12) * Math.PI) * r * size, y: y - Math.cos((i / 12) * Math.PI) * r * size })),
+    { x: x + 7 * size, y: y + r * size },
+  ];
+  pencil.fillShape([...bow(8), ...bow(3.6).reverse()]);
+  const line = { width: 1.9, dark: 1.7, wobble: 0.1, taper: false };
+  pencil.stroke(bow(8), line);
+  pencil.stroke(bow(3.6), line);
+  // Its two ends are dark.
+  for (const side of [-1, 1]) for (const far of [4, 5.6, 7.2]) pencil.stroke([{ x: x + far * size, y: y + side * 3.6 * size }, { x: x + far * size, y: y + side * 8 * size }], { width: 2, dark: 1.9, wobble: 0, taper: false });
+  for (const far of [12, 16.5]) pencil.stroke(curve([{ x: x + (far - 2) * size, y: y - 7 * size }, { x: x + far * size, y }, { x: x + (far - 2) * size, y: y + 7 * size }], 5), { width: 1.6, dark: 1.2, wobble: 0.2 });
+}
+
+/** A paper plane, pointing right. Its middle is at 0,0. */
+export function drawPlane(pencil: Pencil, spiky: boolean): void {
+  const line = { width: 2.4, dark: 1.7, wobble: 0.3, taper: false };
+  const [tip, tail, wing, fold] = [{ x: 27, y: 2 }, { x: -22, y: -11 }, { x: -27, y: 3 }, { x: -15, y: 13 }];
+  const crease = { x: -17, y: 1 };
+  for (const part of [[tip, fold, crease], [tip, wing, crease], [tip, tail, crease]]) pencil.fillShape(part);
+  // The far wing, the keel below, and the near wing.
+  pencil.stroke([tip, tail, crease], { ...line, width: 2 });
+  pencil.stroke([crease, fold, tip], line);
+  for (let i = 0; i < 5; i++) pencil.stroke([{ x: -12 + i * 6, y: 2.5 }, { x: -12 + i * 6 - 2, y: 10 - i * 1.7 }], { width: 1.4, dark: 0.9, wobble: 0.1 });
+  pencil.stroke([tip, wing, crease, tip], line);
+  // The head of the stick man looks out of the fold.
+  pencil.loop(-3, -9, 6, { width: 2.4, dark: 1.8 });
+  if (!spiky) return;
+  const spikes = [{ x: 22, y: -5 }, { x: 47, y: 2 }, { x: 22, y: 8 }];
+  pencil.fillShape(spikes);
+  pencil.stroke(spikes, { ...line, width: 2.8, dark: 1.9 });
+  for (const x of [-20, -9, 3]) pencil.stroke([{ x: x + 4, y: -10 }, { x: x - 5, y: -21 }, { x: x - 4, y: -9 }], { ...line, width: 2 });
+}
+
+/** The paper clip at the end of his thread. It hangs at 0,0 and points right. */
+export function drawClip(pencil: Pencil): void {
+  const wire = curve([{ x: 0, y: 0 }, { x: 13, y: -3.5 }, { x: 17, y: 0 }, { x: 13, y: 3.6 }, { x: 3, y: 3.6 }, { x: 1.5, y: 1 }, { x: 4, y: -0.8 }, { x: 11, y: -0.6 }], 6);
+  pencil.stroke(wire, { width: 2, dark: 1.8, wobble: 0.1, taper: false });
 }
 
 /** Where the drawing ends behind the hand, above it, and in front. */

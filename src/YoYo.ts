@@ -3,7 +3,7 @@ import { BOOMERANG, RES, TILE, YOYO } from './config';
 import { spark } from './effects';
 import { cellAt } from './level';
 import type { Pt } from './pencil';
-import { newSwing, type Effects, type Flying, type Strike } from './strike';
+import { newSwing, type Effects, type Flying, type Seek, type Strike } from './strike';
 import { drawnTexture } from './ui';
 
 /** How a yo-yo differs, from the adjective. */
@@ -16,6 +16,8 @@ export interface YoYoKind {
   haste: number;
   push: number;
   effects: Effects;
+  /** Only with "magnetic". */
+  seek?: Seek;
 }
 
 const solidAt = (x: number, y: number) => cellAt(Math.floor(x / TILE), Math.floor(y / TILE)) === '#';
@@ -67,7 +69,8 @@ export class YoYo implements Flying {
       this.sinceHit = 0;
       this.swing = newSwing();
     }
-    const goal = this.back ? undefined : (this.goal() ?? (this.age < YOYO.least ? this.first : undefined));
+    const cursor = this.back ? undefined : (this.goal() ?? (this.age < YOYO.least ? this.first : undefined));
+    const goal = cursor && (this.kind.seek?.(cursor) ?? cursor);
     if (!goal || this.age > YOYO.time) {
       if (!this.back) this.swing = newSwing();
       this.back = true;

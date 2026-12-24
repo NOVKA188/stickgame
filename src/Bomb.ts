@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import { BOMB, RES, TILE, type NounSize } from './config';
+import { ADJECTIVES, BOMB, RES, TILE, type NounSize } from './config';
 import { blast, dust, shake } from './effects';
 import { airAt, cellAt } from './level';
 import type { Arena } from './Mob';
 import { drawFlyingBomb } from './nounArt';
 import type { Pt } from './pencil';
 import { sound } from './sound';
-import { newSwing, type Effects, type Flying, type Strike } from './strike';
+import { newSwing, type Effects, type Flying, type Seek, type Strike } from './strike';
 import { drawnTexture } from './ui';
 
 export interface BombKind {
@@ -18,6 +18,8 @@ export interface BombKind {
   bouncy: boolean;
   push: number;
   effects: Effects;
+  /** Only with "magnetic". */
+  seek?: Seek;
   /** Whether an enemy of his is here. */
   meets(left: number, top: number, right: number, bottom: number): boolean;
   /** Runs when it goes off. */
@@ -90,6 +92,13 @@ export class Bomb implements Flying {
     const inked = airAt(Math.floor(this.x / TILE), Math.floor(this.y / TILE)) === 'i';
     this.vy += BOMB.gravity * dt * (inked ? 0.3 : 1);
     if (inked) this.vx *= 0.96;
+    const goal = kind.seek?.(this);
+    if (goal) {
+      // It is drawn there, in the air and on the ground.
+      const far = Math.hypot(goal.x - this.x, goal.y - this.y) || 1;
+      this.vx += ((goal.x - this.x) / far) * ADJECTIVES.magnetPull * 7 * dt;
+      this.vy += ((goal.y - this.y) / far) * ADJECTIVES.magnetPull * 7 * dt;
+    }
     const keeps = kind.bouncy ? 0.86 : 0.42;
     if (solidAt(this.x + this.vx * dt + Math.sign(this.vx) * r, this.y)) this.vx *= kind.bouncy ? -keeps : -0.15;
     const next = this.y + this.vy * dt + Math.sign(this.vy) * r;

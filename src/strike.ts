@@ -1,3 +1,6 @@
+import Phaser from 'phaser';
+import type { Pt } from './pencil';
+
 /** Where an attack points: the way he faces, up (W held) or down (S held). */
 export type Aim = 'side' | 'up' | 'down';
 
@@ -27,6 +30,9 @@ export interface Strike {
   landed?(): void;
 }
 
+/** Finds the enemy that something magnetic turns to, seen from here. With a speed it is one that lies ahead. */
+export type Seek = (from: Pt, speed?: Pt) => Pt | undefined;
+
 export interface Effects {
   /** Glues them in place. */
   sticky?: boolean;
@@ -36,6 +42,12 @@ export interface Effects {
   burning?: boolean;
   /** Feeds him. */
   hungry?: boolean;
+  /** Jumps on to others. */
+  electric?: boolean;
+  /** Pulls them instead of pushing them. */
+  magnetic?: boolean;
+  /** Sometimes hits much harder. */
+  lucky?: boolean;
 }
 
 /** Something that has left his hand and still hits. */
@@ -48,6 +60,17 @@ export interface Flying {
   /** `blend` is how far the drawing is between the last two steps. */
   update(blend: number): void;
   remove(): void;
+}
+
+/** How far to the side of this speed a spot is, seen from here, in radians. */
+export const aside = (speed: Pt, from: Pt, goal: Pt) => Phaser.Math.Angle.Wrap(Math.atan2(goal.y - from.y, goal.x - from.x) - Math.atan2(speed.y, speed.x));
+
+/** Turns a speed towards a spot, by no more than this angle. It stays as fast as it is. */
+export function turnTo(speed: Pt, from: Pt, goal: Pt | undefined, most: number): Pt {
+  if (!goal) return speed;
+  const angle = Math.atan2(speed.y, speed.x) + Phaser.Math.Clamp(aside(speed, from, goal), -most, most);
+  const fast = Math.hypot(speed.x, speed.y);
+  return { x: Math.cos(angle) * fast, y: Math.sin(angle) * fast };
 }
 
 let count = 0;

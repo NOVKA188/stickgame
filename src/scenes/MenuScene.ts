@@ -28,16 +28,30 @@ const FRAME = { width: 90, height: 102 };
 const frameOf = (index: number) => ({ x: LEFT - 6 + (index % 7) * 98, y: 98 + Math.floor(index / 7) * 150 });
 
 /** The Collected words page: so many words fit below each other. A type with more gets another column. */
-const COLUMN = { width: 134, words: 7 };
-const wordColumns = (() => {
-  let left = LEFT;
-  return PHRASE_ORDER.map((type) => {
+const LIST = { words: 7, size: 29, right: 782 };
+/** Every column is as wide as its longest word. What is left of the page goes between the types, and a third as much between the columns of one. */
+const wordColumns = () => {
+  const types = PHRASE_ORDER.map((type) => {
     const all = WORDS.filter((word) => word.type === type);
-    const width = Math.ceil(all.length / COLUMN.words) * COLUMN.width;
-    left += width;
-    return { type, all, left: left - width, middle: left - width / 2 };
+    const count = Math.ceil(all.length / LIST.words);
+    const widths = Array.from({ length: count }, (_, i) => Math.max(...all.slice(i * LIST.words, (i + 1) * LIST.words).map(({ text }) => textWidth(text, LIST.size))));
+    return { type, all, widths };
   });
-})();
+  const thirds = types.reduce((sum, { widths }) => sum + widths.length - 1, (types.length - 1) * 3);
+  const third = (LIST.right - LEFT - types.flatMap(({ widths }) => widths).reduce((sum, width) => sum + width, 0)) / thirds;
+  let left = LEFT;
+  return types.map(({ type, all, widths }) => {
+    const from = left;
+    const middles = widths.map((width) => {
+      const middle = left + width / 2;
+      left += width + third;
+      return middle;
+    });
+    const middle = (from + left - third) / 2;
+    left += third * 2;
+    return { type, all, middles, middle };
+  });
+};
 
 /** The main menu: the first pages of the notebook. Every button turns a page. */
 export class MenuScene extends Phaser.Scene {
@@ -181,17 +195,17 @@ export class MenuScene extends Phaser.Scene {
       about = handwriting(this, MIDDLE, 377, text, Math.min(27, Math.floor((27 * 660) / textWidth(text, 27))), { align: 'center' });
       this.page.add(about);
     };
-    wordColumns.forEach(({ all, left }) => {
+    wordColumns().forEach(({ all, middles }) => {
       all.forEach((word, i) => {
-        const middle = left + (Math.floor(i / COLUMN.words) + 0.5) * COLUMN.width;
-        const y = 156 + (i % COLUMN.words) * 30;
+        const middle = middles[Math.floor(i / LIST.words)];
+        const y = 156 + (i % LIST.words) * 30;
         if (!words.isKnown(word)) {
           this.page.add(handwriting(this, middle, y, '?', 27, { align: 'center', dark: 0.75 }));
           return;
         }
         // A broken word is crossed out until it is found again.
-        this.page.add(wordImage(this, middle, y, word, 29, 'center'));
-        const width = textWidth(word.text, 29) + 24;
+        this.page.add(wordImage(this, middle, y, word, LIST.size, 'center'));
+        const width = textWidth(word.text, LIST.size) + 16;
         this.choices.add({ x: middle - width / 2, y: y - 23, width, height: 30, point: () => tell(word.about) });
       });
     });
@@ -332,7 +346,7 @@ function drawMouse(pencil: Pencil, x: number, y: number, button: -1 | 1): void {
 }
 
 function drawWordTypes(pencil: Pencil): void {
-  wordColumns.forEach(({ type, middle }) => {
+  wordColumns().forEach(({ type, middle }) => {
     const { plural } = WORD_TYPES.find((t) => t.type === type)!;
     pencil.write(plural, middle, 124, 26, { align: 'center', dark: 0.75 });
     const half = textWidth(plural, 26) / 2 + 6;

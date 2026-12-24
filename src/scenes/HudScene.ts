@@ -108,14 +108,14 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
-  /** The crosshair is only there while he holds something that flies to it, and faint until he has it back. */
+  /** The crosshair is only there while something of his flies to it, and faint until he has it back. */
   update(): void {
     const { player } = this.scene.get<GameScene>('game');
     const playing = this.scene.isActive('game') && !this.scene.isActive('turn') && player.alive;
     this.crosshair
       .setPosition(cursor.x, cursor.y)
-      .setVisible(cursor.locked && playing && player.aims)
-      .setAlpha(player.inHand ? 1 : 0.35);
+      .setVisible(cursor.locked && playing && (player.aims || player.pulls))
+      .setAlpha(player.inHand || player.pulls ? 1 : 0.35);
   }
 
   private showHealth(): void {

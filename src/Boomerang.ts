@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { BOOMERANG, RES, TILE } from './config';
+import { ADJECTIVES, BOOMERANG, RES, TILE } from './config';
 import { spark } from './effects';
 import { cellAt } from './level';
 import type { Pt } from './pencil';
-import { newSwing, type Aim, type Effects, type Strike } from './strike';
+import { newSwing, turnTo, type Aim, type Effects, type Seek, type Strike } from './strike';
 
 /** How the thrown boomerang differs, from the adjective. */
 export interface Throw {
@@ -16,6 +16,8 @@ export interface Throw {
   bouncy: boolean;
   effects: Effects;
   push: number;
+  /** Only with "magnetic". */
+  seek?: Seek;
 }
 
 const solidAt = (x: number, y: number) => cellAt(Math.floor(x / TILE), Math.floor(y / TILE)) === '#';
@@ -83,6 +85,7 @@ export class Boomerang {
     const slower = Math.max(0, speed - this.drag * dt) / speed;
     this.vx *= slower;
     this.vy *= slower;
+    if (this.kind.seek) ({ x: this.vx, y: this.vy } = turnTo({ x: this.vx, y: this.vy }, this, this.kind.seek(this, { x: this.vx, y: this.vy }), ADJECTIVES.seekTurn * dt));
     if (solidAt(this.x + this.vx * dt + Math.sign(this.vx) * 6, this.y)) this.hitWall('x');
     if (solidAt(this.x, this.y + this.vy * dt + Math.sign(this.vy) * 6)) this.hitWall('y');
     if (this.back) return;

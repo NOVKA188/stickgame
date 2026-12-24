@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { RES } from './config';
+import { drawClover } from './nounArt';
 import { curve, Pencil, seeded, type Pt } from './pencil';
 import { drawnTexture, handwriting } from './ui';
 import type { Word } from './words';
@@ -285,4 +286,42 @@ export function crack(scene: Phaser.Scene, x: number, y: number, size = 1): void
   const image = scene.add.image(x, y - 3, key).setOrigin(0.5, 0.17).setScale((0.3 * size) / RES, size / RES);
   scene.tweens.add({ targets: image, scaleX: size / RES, duration: 70, ease: 'Cubic.out' });
   scene.tweens.add({ targets: image, alpha: 0, delay: 420, duration: 380, onComplete: () => image.destroy() });
+}
+
+const BOLT = 120;
+
+/** Lightning from here to there. */
+export function bolt(scene: Phaser.Scene, from: Pt, to: Pt): void {
+  const kind = Math.floor(Math.random() * 4);
+  const key = drawnTexture(scene, `bolt:${kind}`, BOLT, 44, (pencil, _ctx, rnd) => {
+    const points = Array.from({ length: 9 }, (_, i) => ({ x: (i / 8) * BOLT, y: 22 + (i % 8 ? (i % 2 ? 1 : -1) * (6 + rnd() * 9) : 0) }));
+    pencil.stroke(points, { width: 3, dark: 1.9, wobble: 0.2, taper: false });
+    for (const i of [2, 5]) pencil.stroke([points[i], { x: points[i].x + 9, y: points[i].y - 8 }, { x: points[i].x + 14, y: points[i].y - 3 }], { width: 1.8, dark: 1.4, wobble: 0.1 });
+  });
+  const long = Math.hypot(to.x - from.x, to.y - from.y);
+  const image = scene.add.image(from.x, from.y, key).setOrigin(0, 0.5).setRotation(Math.atan2(to.y - from.y, to.x - from.x)).setScale(long / BOLT / RES, 1 / RES);
+  scene.tweens.add({ targets: image, scaleY: { from: 1.3 / RES, to: -1 / RES }, duration: 120, ease: 'Stepped', easeParams: [3] });
+  scene.tweens.add({ targets: image, alpha: 0, delay: 100, duration: 110, onComplete: () => image.destroy() });
+}
+
+/** The dashes that a paper plane leaves behind it, like on a drawing of one. */
+export function dash(scene: Phaser.Scene, x: number, y: number, angle: number): void {
+  const key = drawnTexture(scene, 'dash', 18, 8, (pencil) => pencil.stroke([{ x: 3, y: 4 }, { x: 15, y: 4 }], { width: 2, dark: 1.2, wobble: 0.3 }));
+  const image = scene.add.image(x, y, key).setScale(1 / RES).setRotation(angle);
+  scene.tweens.add({ targets: image, alpha: 0, delay: 380, duration: 420, onComplete: () => image.destroy() });
+}
+
+/** A faint drawing of him that stays where he was. */
+export function afterImage(scene: Phaser.Scene, figure: Phaser.GameObjects.Sprite, x: number, y: number, facing: number, depth: Phaser.GameObjects.GameObject): void {
+  const image = scene.add.image(x, y, figure.texture, figure.frame.name).setOrigin(figure.originX, figure.originY).setScale(facing / RES, 1 / RES).setAlpha(0.32);
+  scene.children.moveBelow(image, depth);
+  scene.tweens.add({ targets: image, alpha: 0, duration: 420, onComplete: () => image.destroy() });
+}
+
+/** A lucky hit: a clover jumps up. */
+export function cloverUp(scene: Phaser.Scene, x: number, y: number): void {
+  const key = drawnTexture(scene, 'clover', 40, 44, (pencil) => drawClover(pencil, 20, 18, 1.6));
+  const image = scene.add.image(x, y, key).setScale(0.3 / RES).setAngle(-25);
+  scene.tweens.add({ targets: image, scale: 1 / RES, angle: 8, y: y - 34, duration: 220, ease: 'Back.out' });
+  scene.tweens.add({ targets: image, alpha: 0, delay: 420, duration: 260, onComplete: () => image.destroy() });
 }

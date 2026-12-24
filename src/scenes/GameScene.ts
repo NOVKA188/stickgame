@@ -4,7 +4,7 @@ import { Boss } from '../Boss';
 import { BOSS_CLASSES } from '../bosses';
 import { InkSurface, Wind } from '../air';
 import { Box } from '../Box';
-import { DUEL, RES, TILE, VIEW_H, VIEW_W, WORN } from '../config';
+import { ADJECTIVES, DUEL, RES, TILE, VIEW_H, VIEW_W, WORN } from '../config';
 import { Crack } from '../Crack';
 import { cursor } from '../cursor';
 import { Duel } from '../Duel';
@@ -283,13 +283,14 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** It may lose the word it wears, or one that its kind always has. The boss of a level always loses one. */
   beaten(mob: Mob): void {
     const { worn, kind, tagPlace } = mob;
+    const luck = words.has('lucky') ? ADJECTIVES.luckyDrop : 1;
     if (worn?.id === 'double') this.split(mob);
     let word: Word | undefined;
     if (mob instanceof Boss) word = level.has(1) ? Phaser.Utils.Array.GetRandom(this.missingWords()) : undefined;
     else if (worn === SMALL) word = undefined;
-    else if (worn && Math.random() < WORN.drop) word = worn;
+    else if (worn && (worn.id === 'lucky' || Math.random() < WORN.drop * luck)) word = worn;
     else {
-      const drop = kind.drops?.find(({ word: id, chance }) => words.needs(wordOf(id)!) && Math.random() < chance);
+      const drop = kind.drops?.find(({ word: id, chance }) => words.needs(wordOf(id)!) && Math.random() < chance * luck);
       word = drop && wordOf(drop.word);
     }
     if (!word || !words.needs(word) || this.pickups.some((pickup) => pickup.word === word)) return;

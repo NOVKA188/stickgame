@@ -53,6 +53,8 @@ export class Fight {
     this.state = 'on';
     this.entrance.move(true);
     player.heal();
+    // Nothing takes him back through the closed door.
+    player.forgetPast();
     // The walls do not reach higher than the page, but nobody gets over them.
     player.body.setBoundsRectangle(new Phaser.Geom.Rectangle(room.left, -2000, room.right - room.left, 4000));
     const { main } = scene.cameras;

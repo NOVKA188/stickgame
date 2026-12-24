@@ -183,6 +183,77 @@ export const SPIN = {
   rest: 0.15,
 };
 
+/** The "fold" verb: he is a paper plane. Going down makes it faster, and going up costs that speed again. Angles are in degrees, and more is down. */
+export const FOLD = {
+  time: 2.2,
+  /** How fast it is when it begins, and from the ground a bit faster and this steep. */
+  speed: 400,
+  liftOff: 540,
+  liftAngle: -40,
+  /** How steep it can go up (W) and down (S), and where it points without them. */
+  up: -58,
+  down: 60,
+  glides: 7,
+  /** How fast it turns there, in degrees in a second, and how fast it goes back to its glide by itself. */
+  turns: 210,
+  settles: 90,
+  /** How much faster it gets on its way down in a second, and what the air takes away. */
+  weight: 980,
+  drag: 0.34,
+  /** Slower than this it drops its nose. */
+  stall: 150,
+  /** How fast the wind lifts it. */
+  wind: 280,
+  quickly: 1.5,
+  /** "upwards": it climbs this steep by itself, for so long. */
+  climbs: -30,
+  climbTime: 1.25,
+  /** "dangerously": how much its tip hurts, and how soon it hits again. */
+  damage: 2,
+  beat: 0.3,
+  rest: 0.18,
+};
+
+/** The "pull" verb: a thread that catches walls, rulers and enemies. */
+export const PULL = {
+  range: 330,
+  /** How fast the thread flies, and how fast it pulls. */
+  throws: 2300,
+  speed: 680,
+  /** "quickly" multiplies all of these. */
+  quickly: 1.45,
+  /** It also catches what is this far beside the cursor, in radians. */
+  aside: 0.2,
+  /** An enemy that is light enough comes to him instead. It stops this far away, and is dizzy for so long. */
+  stops: 52,
+  dizzyTime: 0.8,
+  /** "upwards": how high he is thrown when he gets there. */
+  throwHeight: 190,
+  /** "dangerously" */
+  damage: 2,
+  longest: 1.2,
+  rest: 0.16,
+  /** The thread caught nothing: he has it back after this long. That does not wear the verb. */
+  missed: 0.3,
+};
+
+/** The "undo" verb: everything he did in the last seconds, backwards. */
+export const UNDO = {
+  /** How many seconds it takes back, and how long that looks. */
+  back: 2.5,
+  time: 0.36,
+  quickTime: 0.12,
+  /** "forever": it goes on until Shift, this many times as fast as time. This is all he can remember, in seconds. */
+  pace: 5,
+  remembers: 9,
+  /** How many letters come back at most. */
+  letters: 2,
+  safeTime: 0.25,
+  throwHeight: 170,
+  damage: 2,
+  rest: 0.4,
+};
+
 /** What adverbs do to every verb. */
 export const ADVERBS = {
   /** "twice": the second time costs nothing if it comes this soon after the first. */
@@ -253,6 +324,27 @@ export const ADJECTIVES = {
   /** "hungry": this much damage gives him a letter back. Damage to a boss counts only this share. */
   hunger: 12,
   bossFood: 0.4,
+  /** "electric": the hit jumps on to so many enemies, this far away, with this share of the damage. Alone, the enemy itself gets less than that. */
+  jumps: 2,
+  jumpReach: 200,
+  jumpShare: 0.75,
+  aloneShare: 0.5,
+  aloneAfter: 0.24,
+  /** "magnetic": how far away it pulls enemies to a noun he swings and how fast, and how what he throws turns to them: from this far away, so many radians in a second. */
+  magnetReach: 125,
+  magnetPull: 260,
+  /** Heavy ones and bosses do not move. They pull his noun, so it hits them this much harder. */
+  clings: 1.3,
+  /** So far in front of him a hit holds them. */
+  holds: 50,
+  seeks: 210,
+  seekTurn: 6.5,
+  /** "angry": every letter that is gone makes it hit this much harder. */
+  rage: 0.35,
+  /** "lucky": how often a hit counts more and how much, and how much more likely enemies lose a word. */
+  luck: 0.25,
+  luckyHit: 3,
+  luckyDrop: 1.7,
 };
 
 /** The hammer, struck down in the air, slams the ground: this far to both sides. */
@@ -341,6 +433,15 @@ export const WORN = {
   letters: 2,
   /** "forever": how long it lies there before it gets up again, once, with half of its health. */
   downTime: 1.1,
+  /** "angry": once it was hurt, it warns and rests in this share of the time. */
+  rage: 0.5,
+  /** "magnetic": from how far away it pulls him while it warns and attacks, and how fast. */
+  magnetReach: 190,
+  magnetPull: 125,
+  /** "electric": for so long he cannot use his noun after it hit him. */
+  numbTime: 1.3,
+  /** "lucky": how often a hit misses it. */
+  luck: 0.3,
   /** "double": how big the two are that it splits into. Each has half of its health. */
   smallSize: 0.72,
   /** "hungry": how much health a hit gives it. */

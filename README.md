@@ -9,14 +9,14 @@ You find words and put them together to change what you can do: a **noun** is so
 | **sword** | **BIG**: reaches further, hits harder, but is slower | **slide** | **quickly**: much faster |
 | **hammer**: slow but strong, slams the ground when struck down in the air | **light**: much quicker | **spin**: whirls the noun around him, hits both sides and knocks shots away | **upwards**: takes him up |
 | **boomerang**: hits on its way out and back, fetches words | **bouncy**: a strike down throws him very high, even off the ground | **vanish**: he is erased, and drawn again further on. Enemies are no obstacle, walls are | **forever**: goes on until Shift is pressed again |
-| **umbrella**: hold Space in the air to float, keeps off what falls | **sticky**: enemies are stuck for a moment | | **dangerously**: hurts everyone in its way |
-| **spear**: stabs far ahead, through several enemies | **double**: everything it hits is hit again | | **safely**: nothing can hurt him during the verb |
-| **bow**: shoots arrows | **burning**: sets enemies on fire, and they pass it on | | **twice**: the second one right after it is free |
+| **umbrella**: hold Space in the air to float, keeps off what falls | **sticky**: enemies are stuck for a moment | **fold**: he becomes a paper plane, as low as a slide. S dives and gets faster, W turns that speed into height | **dangerously**: hurts everyone in its way |
+| **spear**: stabs far ahead, through several enemies | **double**: everything it hits is hit again | **pull**: throws a thread at the crosshair. Walls, ceilings, rulers and heavy enemies pull him there, light enemies come to him and are dizzy | **safely**: nothing can hurt him during the verb |
+| **bow**: shoots arrows | **burning**: sets enemies on fire, and they pass it on | **undo**: he goes back through the last two and a half seconds, and gets up to two lost letters back. It even works in the middle of a hit | **twice**: the second one right after it is free |
 | **bomb**: blows up everything near it, and throws him up without hurting him. The next one takes a moment | **hungry**: hurting enemies gives his letters back | | |
-| **dagger**: very quick, hits twice as hard from behind | | | |
-| **scythe**: slow, one swing hits on both sides of him | | | |
-| **whip**: cracks at whatever is far ahead, and knocks shots away | | | |
-| **shield**: pushes hard, and keeps off one hit from the front. Then it needs three seconds | | | |
+| **dagger**: very quick, hits twice as hard from behind | **electric**: its hits jump on to the two nearest enemies. One that is alone feels it twice | | |
+| **scythe**: slow, one swing hits on both sides of him | **magnetic**: its swings pull light enemies closer, hit heavy ones a bit harder and catch shots, and what he throws finds its way | | |
+| **whip**: cracks at whatever is far ahead, and knocks shots away | **angry**: the fewer letters he has left, the harder it hits | | |
+| **shield**: pushes hard, and keeps off one hit from the front. Then it needs three seconds | **lucky**: one hit in four counts three times, and enemies lose more words | | |
 | **slingshot**: three paper balls that fan out, so it is strongest close up. They bounce off walls once | | | |
 | **yo-yo**: stays at the cursor for as long as you hold the button, and hits again and again | | | |
 | **pencil**: draws a line at the cursor that he can stand on for a while. Two before he has to land | | | |
@@ -29,7 +29,7 @@ Only the sword and the slide lie in the levels. All other words come from boxes,
 
 - **Boxes hold a noun he does not have,** or an adjective when he has all nouns. Touch or strike them. Each one opens once until the words are erased.
 
-- **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and its attacks erase two letters. **forever**: gets up again once. **double**: splits into two small ones. **hungry**: its hits make it healthier. **safely**: a bubble keeps off the first hit.
+- **Some enemies wear a word.** It is written above their head and changes them. **BIG**: larger, twice the health. **light**: hops away from a strike, then needs a moment. **bouncy**: hops all the time. **sticky**: its hits glue his feet. **quickly**: attacks sooner and rests less. **dangerously**: spikes, touching it always hurts, and its attacks erase two letters. **forever**: gets up again once. **double**: splits into two small ones. **hungry**: its hits make it healthier. **safely**: a bubble keeps off the first hit. **angry**: once it is hurt, it attacks sooner and rests less. **magnetic**: pulls him closer before it strikes. **electric**: after its hits he cannot use his noun for a moment. **lucky**: some hits miss it, but it always drops its word.
 - **Beaten, they may drop it.** Many kinds can also drop one certain word without wearing it (see `drops` in `src/mobs.ts`), and every boss but the last one always drops one.
 - **He can carry six words.** The number is on the words page (B). The small cross next to a word throws it out, and then it is gone. He can only find it again in a box or from an enemy.
 - **When he loses all his letters, all his words are gone too,** and he is back at the start of the first level. R costs him his words as well, but he stays in the same level.
@@ -44,11 +44,11 @@ Made with [Phaser 4](https://phaser.io), TypeScript and Vite.
 | A / D or arrow keys | run |
 | Space | jump (hold to go higher), also off a wall. In ink every press is a stroke up, and in wind holding it lifts you |
 | Left mouse button | use your noun |
-| Mouse | aim everything he throws or shoots: boomerang, bow, bomb, slingshot, yo-yo, and the line of the pencil |
+| Mouse | aim everything he throws or shoots: boomerang, bow, bomb, slingshot, yo-yo, and the line of the pencil. The verb pull goes there too |
 | 1, 2, 3, 4 | change your noun. The words page shows which number is which |
 | Right mouse button | parry, just before a hit lands. It covers every side. A parry that blocks nothing needs almost a second before the next one |
 | W or S (up or down), held | strike up or down with everything else |
-| Shift | use your verb. A slide in the air is a dive |
+| Shift | use your verb. A slide in the air is a dive. Press it again to stop flying or to let go of the thread |
 | S + Space | drop through a ruler |
 | B | open your words, only while playing |
 | R | start this level again, without words |
@@ -65,6 +65,8 @@ His health is the word "health" in the corner. Every hit erases a letter. Withou
 - **Slide jump:** jump out of a slide to keep its speed, plus a bit. Slide again on landing to get even faster. Jumping in the very last moment of a slide does not wear the verb.
 - **Dive:** press Shift in the air to shoot down into a slide. Once per jump. A wall, a bounce or an air parry gives it back.
 - **Air parry:** a parry in the air throws you up, higher than a jump.
+- **Swoop:** as a paper plane, dive with S and then pull up with W. The deeper the dive, the higher he goes. Any noun, a jump or Shift makes him himself again, with all his speed.
+- **Let go:** press Shift while the thread still pulls, and he flies on as fast as he is. Space lets go with a jump.
 - **Wall kick:** jump right after hitting a wall at high speed, and you leave it just as fast.
 
 - **Swing parry:** when an enemy strikes with a noun, swing your own close-range noun at it just before it lands. That is a parry too, but only to the side you swing at, and only if you did not swing right before. Enemies without a noun, what they shoot and the bosses still need the right mouse button. For now the fencer is the only one who holds a noun.
@@ -135,6 +137,7 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | `src/Player.ts` | Movement of a stick man, and what the words do |
 | `src/controls.ts` | Keyboard and mouse |
 | `src/Boomerang.ts`, `src/Arrow.ts`, `src/Bomb.ts`, `src/YoYo.ts`, `src/DrawnLine.ts` | What he throws and shoots, and the line that the pencil draws |
+| `src/Thread.ts`, `src/Past.ts` | The thread of the verb pull and what it can hold on to, and what the verb undo remembers |
 | `src/Box.ts`, `src/Crack.ts`, `src/StickyNote.ts` | Boxes with words, blocks that break, notes that come off |
 | `src/air.ts` | The surface of the ink, and the lines in the wind |
 | `src/cursor.ts` | Keeps the mouse in the game, draws a cursor in its menus and the crosshair |

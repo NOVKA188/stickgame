@@ -128,6 +128,19 @@ function drawEdge(pencil: Pencil, outer: Pt[], adjective?: string): void {
   if (adjective === 'double') pencil.stroke(Array.from({ length: 19 }, (_, i) => out(5 + i, 9)), { ...line, width: 2.4 });
   if (adjective === 'bouncy') pencil.stroke(Array.from({ length: 20 }, (_, i) => out(4 + i, 7 + Math.sin(i * 1.5) * 5)), { ...line, width: 1.7, taper: false });
   if (adjective === 'light') for (const [far, from] of [[6, 10], [11, 14], [16, 18]]) pencil.stroke(Array.from({ length: 24 - from }, (_, i) => out(from + i, far)), { ...line, width: 1.6, dark: 1 });
+  if (adjective === 'electric') {
+    pencil.stroke(Array.from({ length: 10 }, (_, i) => out(4 + i * 2, i % 2 ? 13 : 3)), { ...line, dark: 1.8, wobble: 0.1, taper: false });
+    for (const i of [9, 15, 21]) pencil.stroke([out(i, 13), out(i + 1, 19, 3), out(i, 21), out(i + 1, 28, 2)], { ...line, width: 1.6, wobble: 0.1 });
+  }
+  // Short lines that point at it, all around.
+  if (adjective === 'magnetic') for (let i = 5; i < 24; i += 2) pencil.stroke([out(i, 19 + (i % 4) * 3), out(i, 6)], { ...line, width: 1.7, dark: 1.3 });
+  if (adjective === 'angry') pencil.stroke(Array.from({ length: 18 }, (_, i) => out(5 + i, i % 2 ? 4 : 13 + (i % 4) * 2)), { ...line, width: 2.4, dark: 1.8, wobble: 0.1, taper: false });
+  if (adjective === 'lucky') {
+    for (const [i, far, size] of [[8, 10, 4], [13, 16, 5.5], [18, 9, 4.5], [22, 15, 3.5]]) {
+      const { x, y } = out(i, far);
+      for (const angle of [0.2, 1.25, 2.3]) pencil.stroke([{ x: x - Math.cos(angle) * size, y: y - Math.sin(angle) * size }, { x: x + Math.cos(angle) * size, y: y + Math.sin(angle) * size }], { ...line, width: 1.7, wobble: 0, taper: false });
+    }
+  }
   if (adjective === 'sticky') {
     for (const i of [8, 13, 18, 22]) {
       const drop = out(i, 0);
