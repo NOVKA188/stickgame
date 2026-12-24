@@ -18,6 +18,8 @@ export interface BombKind {
   bouncy: boolean;
   push: number;
   effects: Effects;
+  /** Whether an enemy of his is here. */
+  meets(left: number, top: number, right: number, bottom: number): boolean;
   /** Runs when it goes off. */
   blast(x: number, y: number, reach: number): void;
 }
@@ -27,8 +29,8 @@ const solidAt = (x: number, y: number) => cellAt(Math.floor(x / TILE), Math.floo
 /** Rolls and bounces until its fuse is burnt down or it touches an enemy. Then it hits everything around it, cracked blocks too. */
 export class Bomb implements Flying {
   gone = false;
-  private x: number;
-  private y: number;
+  x: number;
+  y: number;
   private before: Pt;
   private vx: number;
   private vy: number;
@@ -80,8 +82,7 @@ export class Bomb implements Flying {
     this.left -= dt;
     if (!this.stuck) this.fly(dt);
     const { x, y, radius: r } = this;
-    const touches = this.arena.mobs.some((mob) => !mob.gone && mob.touches(x - r, y - r, x + r, y + r));
-    if (this.left <= 0 || touches) this.goOff();
+    if (this.left <= 0 || this.kind.meets(x - r, y - r, x + r, y + r)) this.goOff();
   }
 
   private fly(dt: number): void {

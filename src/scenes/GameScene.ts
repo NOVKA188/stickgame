@@ -4,20 +4,23 @@ import { Boss } from '../Boss';
 import { BOSS_CLASSES } from '../bosses';
 import { InkSurface, Wind } from '../air';
 import { Box } from '../Box';
-import { RES, TILE, VIEW_H, VIEW_W, WORN } from '../config';
+import { DUEL, RES, TILE, VIEW_H, VIEW_W, WORN } from '../config';
 import { Crack } from '../Crack';
 import { cursor } from '../cursor';
-import { dust, scraps, snapWord, spark } from '../effects';
-import { Fight } from '../Fight';
+import { Duel } from '../Duel';
+import { crossOut, dust, scraps, snapWord, spark } from '../effects';
+import { Fencer } from '../Fencer';
+import { BELOW, Fight } from '../Fight';
 import { cellAt, gridOf, letterAt, level, placesOf, ROWS, WORLD_H } from '../level';
 import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
 import { isBoss, MOBS, type MobKind } from '../mobs';
+import type { NounId } from '../nounArt';
 import { pageCount, pageTexture } from '../pages';
 import { PAGE_W } from '../paper';
 import { Player } from '../Player';
 import { Shot, type ShotPlan } from '../Shot';
 import { sound } from '../sound';
-import { drawSome } from '../stances';
+import { drawSome, forgetStances } from '../stances';
 import { StickyNote } from '../StickyNote';
 import { handwriting } from '../ui';
 import { SMALL, words, WORDS, type Word } from '../words';
@@ -46,6 +49,8 @@ export class GameScene extends Phaser.Scene implements Arena {
   private shots: Shot[] = [];
   /** Only in levels that end with a boss. */
   private fight?: Fight;
+  /** The other stick man, in a duel. */
+  private fencer?: Fencer;
   /** Milliseconds that time still stands still. */
   private frozen = 0;
   private over = false;
@@ -95,8 +100,10 @@ export class GameScene extends Phaser.Scene implements Arena {
     // Walls on the left and right only: he can jump above the page and fall off the bottom.
     this.physics.world.setBounds(0, 0, level.width, WORLD_H, true, true, false, false);
 
+    forgetStances(this, [...words.foundOf('noun').map(({ id }) => id as NounId), ...(level.duel ? (['sword'] as const) : [])]);
     this.player = new Player(this, this.respawn.x, this.respawn.y);
     this.player.facing = this.player.heading = from;
+    this.fencer = level.duel ? new Fencer(this, level.room.left + level.room.right - this.respawn.x, this.respawn.y) : undefined;
     this.shots = [];
     this.mobs = MOBS.filter(({ id }) => from > 0 || !isBoss(id)).flatMap((kind) => {
       if (isBoss(kind.id)) {
@@ -108,7 +115,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     });
     this.solid = this.collisionLayer('#');
     this.rulers = this.collisionLayer('-');
-    for (const actor of [this.player, ...this.mobs]) this.standOnPlatforms(actor);
+    for (const actor of [this.player, ...this.mobs, ...(this.fencer ? [this.fencer] : [])]) this.standOnPlatforms(actor);
     this.notes = [];
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < level.cols; col++) {
@@ -121,6 +128,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.ink = new InkSurface(this);
     this.wind = new Wind(this);
     const boss = this.mobs.find((mob) => mob instanceof Boss);
+    this.registry.set('boss', undefined);
+    if (this.fencer) this.beginDuel(this.fencer);
     this.fight = arena && new Fight(this, this.player, boss, this.solid, arena, () => this.followHim());
     this.cracks = [];
     for (let row = 0; row < ROWS; row++) {
@@ -135,7 +144,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.physics.world.resume();
 
     this.cameras.main.setBounds(0, 0, level.width, WORLD_H).setZoom(RES);
-    this.followHim();
+    if (level.duel) this.cameras.main.centerOn((level.room.left + level.room.right) / 2, level.room.floor + BELOW - VIEW_H / 2);
+    else this.followHim();
 
     const keyboard = this.input.keyboard!;
     keyboard.on('keydown-R', () => this.restart());
@@ -153,7 +163,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** Nothing opens while another page is on top. */
   private openMenu(): void {
     if (!this.scene.isActive()) return;
-    if (this.over && level.index > 0) return this.backToStart(true);
+    if (this.over && level.index > 0 && !level.duel) return this.backToStart(true);
     cursor.free();
     this.scene.pause();
     this.scene.launch('menu', { overGame: true });
@@ -166,6 +176,26 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.scene.launch('equip');
   }
 
+  /** He and the fencer hit each other, until one has no letters left. */
+  private beginDuel(fencer: Fencer): void {
+    const duel = new Duel(this, [this.player, fencer]);
+    fencer.facing = -1;
+    fencer.heal();
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, () => duel.step());
+  }
+
+  /** One of them is crossed out. A moment later the next round begins. */
+  private endDuel(loser: Player): void {
+    this.over = true;
+    this.freeze(160);
+    sound.play('kill');
+    this.time.delayedCall(420, () => crossOut(this, loser.x, loser.y - 16, 90, 50));
+    this.time.delayedCall(DUEL.pause, () => {
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.restart());
+      this.cameras.main.fadeOut(300, ...WHITE);
+    });
+  }
+
   private followHim(): void {
     this.cameras.main
       .startFollow(this.player.view, false, 0.14, 0.12, -this.lookAhead, VIEW_H * 0.12)
@@ -173,8 +203,9 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   update(_time: number, delta: number): void {
-    const { player } = this;
+    const { player, fencer } = this;
     player.update(delta);
+    fencer?.update(delta);
     for (const mob of this.mobs) {
       mob.update(delta);
       if (mob.y > WORLD_H + 2 * TILE) mob.gone = true;
@@ -191,6 +222,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     const { x, y } = player.view;
     for (const point of level.respawns) if (point.x <= x && point.x > this.respawn.x) this.respawn = point;
     if (y > WORLD_H + 3 * TILE && player.alive) this.fellOff();
+    const loser = fencer && [player, fencer].find(({ alive }) => !alive);
+    if (loser && !this.over) this.endDuel(loser);
     if (!player.alive && !this.over) this.lose();
     if (player.alive && !this.leaving) this.turnPage();
 
@@ -378,6 +411,10 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** From the start of this level, without words. When he lost it is the first level. */
   private restart(): void {
     if (this.leaving) return;
+    if (level.duel) {
+      this.scene.restart({});
+      return;
+    }
     if (this.over && level.index > 0) return this.backToStart();
     words.startOver();
     this.scene.restart({});

@@ -7,7 +7,7 @@ const CELL = 104;
 const FEET_Y = 92;
 const SHEET_COLS = 8;
 
-const HEAD = 11;
+export const HEAD = 11;
 const TORSO = 21;
 const ARM = 11.5;
 const LEG = 14.5;
@@ -188,9 +188,11 @@ interface Grip {
   x: number;
   y: number;
   angle: number;
+  /** The middle of his head, and how far it is tilted, in degrees. */
+  head: { x: number; y: number; angle: number };
 }
 
-/** Where the near hand is in each frame, measured from the feet, and where it points. */
+/** Where the near hand is in each frame, measured from the feet, and where it points. The head too. */
 const GRIPS = new Map<string, Grip>();
 export const gripOf = ({ texture, name }: Phaser.Textures.Frame): Grip => GRIPS.get(`${texture.key}:${name}`)!;
 
@@ -221,7 +223,7 @@ export function* drawSheet(scene: Phaser.Scene, key: string, anims: Record<strin
       drawPose(ctx, pose, seeded(100 + index));
       texture.add(index, 0, x, y, size, size);
       const { hand, angle } = handOf(pose);
-      GRIPS.set(`${key}:${index}`, { ...hand, angle });
+      GRIPS.set(`${key}:${index}`, { ...hand, angle, head: headOf(pose) });
       frames.push({ key, frame: index++ });
       yield;
     }
@@ -243,13 +245,22 @@ export function shoulderOf(pose: Pose): Pt {
 /** What he rolls around, above the ground between his feet. */
 const MIDDLE = -36;
 
+/** Where a spot of his body is after he has rolled. */
+function rolled({ x, y }: Pt, { roll = 0 }: Pose): Pt {
+  const [cos, sin] = [Math.cos((roll * Math.PI) / 180), Math.sin((roll * Math.PI) / 180)];
+  return { x: x * cos - (y - MIDDLE) * sin, y: x * sin + (y - MIDDLE) * cos + MIDDLE };
+}
+
 /** Where his near hand is, measured from the feet, and which way it points. */
 export function handOf(pose: Pose): { hand: Pt; angle: number } {
   const shoulder = shoulderOf(pose);
-  const [x, y] = [shoulder.x + pose.hands[1].x, shoulder.y + pose.hands[1].y - MIDDLE];
-  const roll = ((pose.roll ?? 0) * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(roll), Math.sin(roll)];
-  return { hand: { x: x * cos - y * sin, y: x * sin + y * cos + MIDDLE }, angle: pose.grip + (pose.roll ?? 0) };
+  return { hand: rolled({ x: shoulder.x + pose.hands[1].x, y: shoulder.y + pose.hands[1].y }, pose), angle: pose.grip + (pose.roll ?? 0) };
+}
+
+function headOf(pose: Pose): Grip['head'] {
+  const up = upwards(pose);
+  const far = TORSO + HEAD - 1;
+  return { ...rolled({ x: pose.hip.x + up.x * far, y: pose.hip.y + up.y * far }, pose), angle: (pose.lean * 180) / Math.PI + (pose.roll ?? 0) };
 }
 
 /** Draws one pose with the feet at 0,0. */

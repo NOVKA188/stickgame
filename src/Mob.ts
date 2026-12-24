@@ -6,7 +6,7 @@ import { cellAt, holds } from './level';
 import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, warningMarks, type MobPose } from './mobArt';
 import { isBoss, mobBook, type BossId, type MobId, type MobKind } from './mobs';
 import { drawGlue } from './nounArt';
-import { bubbleAround, flamesOn, spikesAround } from './mobArt';
+import { bubbleAround, dizzyStars, flamesOn, spikesAround } from './mobArt';
 import type { Pt } from './pencil';
 import type { Player } from './Player';
 import { inkBlot, type ShotPlan } from './Shot';
@@ -1127,20 +1127,3 @@ class Compass extends Mob {
 type MobClass = new (arena: Arena, kind: MobKind, x: number, feetY: number, worn?: Word) => Mob;
 
 export const MOB_CLASSES: Record<Exclude<MobId, BossId>, MobClass> = { scribble: Scribble, inkBottle: InkBottle, eraser: Eraser, crane: Crane, pen: Pen, plane: Plane, fortuneTeller: FortuneTeller, pushpin: Pushpin, compass: Compass };
-
-/** Little stars that go around the head. */
-function dizzyStars(scene: Phaser.Scene, frame: number): string {
-  return drawnTexture(scene, `dizzy:${frame}`, 60, 24, (pencil) => {
-    for (let i = 0; i < 3; i++) {
-      const angle = ((i + frame / 3) / 3) * Math.PI * 2;
-      const x = 30 + Math.cos(angle) * 20;
-      const y = 12 + Math.sin(angle) * 5;
-      for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * Math.PI + 0.3;
-        const dx = Math.cos(a) * 5;
-        const dy = Math.sin(a) * 5;
-        pencil.stroke([{ x: x - dx, y: y - dy }, { x: x + dx, y: y + dy }], { width: 1.8, dark: 1.4, wobble: 0, taper: false });
-      }
-    }
-  });
-}

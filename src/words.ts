@@ -74,7 +74,7 @@ const SAVE_KEY = 'stickgame.words';
  * the last level, or loses. Saved in the browser. Emits 'change' after every change, and 'break' with the word
  * when a verb breaks.
  */
-class WordBook extends Phaser.Events.EventEmitter {
+export class WordBook extends Phaser.Events.EventEmitter {
   private found = new Set<string>();
   /** Every word he ever had, for the Collected words page. */
   private known = new Set<string>();
@@ -83,9 +83,16 @@ class WordBook extends Phaser.Events.EventEmitter {
   private equipped: Partial<Record<WordType, string>> = {};
   /** Uses left of each found verb. 0 = broken, until it is picked up again. */
   private left: Partial<Record<string, number>> = {};
+  /** What he had before he got other words for a duel. */
+  private kept?: { found: Set<string>; equipped: Partial<Record<WordType, string>>; left: Partial<Record<string, number>> };
 
-  constructor() {
+  /** With `only` it is the book of another stick man: he has these words, and it is not saved. */
+  constructor(only?: string[]) {
     super();
+    if (only) {
+      this.lend(only);
+      return;
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
       // In case there is not enough room for everything: first what is equipped, then the sword and the slide.
@@ -225,6 +232,23 @@ class WordBook extends Phaser.Events.EventEmitter {
     this.save();
   }
 
+  /** For a duel he gets only these words. His own wait until `giveBack`, and what is saved does not change. */
+  lend(ids: string[]): void {
+    this.kept ??= { found: this.found, equipped: this.equipped, left: this.left };
+    this.found = new Set(ids);
+    this.equipped = {};
+    this.left = {};
+    for (const word of WORDS) if (ids.includes(word.id)) this.equipped[word.type] ??= word.id;
+    this.emit('change');
+  }
+
+  giveBack(): void {
+    if (!this.kept) return;
+    ({ found: this.found, equipped: this.equipped, left: this.left } = this.kept);
+    this.kept = undefined;
+    this.emit('change');
+  }
+
   /** He is through, or he lost: next time he starts with nothing. The Collected words page still knows them all. */
   startOver(): void {
     this.found.clear();
@@ -240,6 +264,10 @@ class WordBook extends Phaser.Events.EventEmitter {
   }
 
   private save(): void {
+    if (this.kept) {
+      this.emit('change');
+      return;
+    }
     try {
       const save = { found: [...this.found], known: [...this.known], emptied: [...this.emptied], equipped: this.equipped, left: this.left };
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));

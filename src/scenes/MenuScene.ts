@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
 import { cursor } from '../cursor';
+import { level } from '../level';
 import { MOB_ORIGIN, mobTexture } from '../mobArt';
 import { mobBook, MOBS } from '../mobs';
 import { drawPaper } from '../paper';
@@ -9,15 +10,18 @@ import { sound } from '../sound';
 import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words, WORD_TYPES, WORDS } from '../words';
 
-type Page = 'contents' | 'how' | 'words' | 'mobs';
+type Page = 'contents' | 'duel' | 'how' | 'words' | 'mobs';
 
 const LEFT = 104;
 /** Middle of the paper to the right of the margin line. */
 const MIDDLE = 439;
 const ENTRY_SIZE = 44;
 /** The line each button of the main menu is written on. */
-const entryY = (index: number) => 203 + index * 60;
+const entryY = (index: number) => 191 + index * 52;
 const FLIP_MS = 380;
+
+/** The Duel page: his nouns, two columns with so many below each other. */
+const NOUNS_EACH = 7;
 
 /** The Mobs page has a frame for each kind, seven in a row. */
 const FRAME = { width: 90, height: 102 };
@@ -55,6 +59,9 @@ export class MenuScene extends Phaser.Scene {
     if (overGame) {
       this.flip(this.page, 'in', () => {
         for (const scene of ['hud', 'game', 'turn']) this.scene.stop(scene);
+        // After a duel he has his own words again.
+        level.duel = false;
+        words.giveBack();
       });
     }
     this.input.keyboard!.on('keydown-ESC', () => this.showing !== 'contents' && this.turnTo('contents'));
@@ -67,6 +74,7 @@ export class MenuScene extends Phaser.Scene {
     this.choices = new Choices(this, this.page);
     if (page === 'contents') this.contents();
     else this.backButton();
+    if (page === 'duel') this.duel();
     if (page === 'words') this.collectedWords();
     if (page === 'mobs') this.mobs();
   }
@@ -112,6 +120,7 @@ export class MenuScene extends Phaser.Scene {
   private contents(): void {
     const entries: [string, () => void][] = [
       ['Play', () => this.play()],
+      ['Duel', () => this.turnTo('duel')],
       ['How to play', () => this.turnTo('how')],
       ['Collected words', () => this.turnTo('words')],
       ['Mobs', () => this.turnTo('mobs')],
@@ -119,7 +128,7 @@ export class MenuScene extends Phaser.Scene {
     entries.forEach(([text, pick], i) => {
       this.page.add(handwriting(this, MIDDLE, entryY(i), text, ENTRY_SIZE, { align: 'center' }));
       const width = textWidth(text, ENTRY_SIZE) + 56;
-      this.choices.add({ x: MIDDLE - width / 2, y: entryY(i) - 38, width, height: 52, pick });
+      this.choices.add({ x: MIDDLE - width / 2, y: entryY(i) - 37, width, height: 50, pick });
     });
     // A loudspeaker in the corner, silent or not.
     const speaker = this.add.image(752, 402, speakerTexture(this, sound.on)).setScale(1 / RES);
@@ -136,6 +145,28 @@ export class MenuScene extends Phaser.Scene {
     this.page.add(handwriting(this, LEFT, 414, '< back', 28));
     this.choices.add({ x: LEFT - 12, y: 387, width: 92, height: 38, pick: () => this.turnTo('contents') });
     this.choices.focusOn(0);
+  }
+
+  /** Every noun he has ever had, and always the sword. The one he picks is his for the duel. */
+  private duel(): void {
+    const nouns = WORDS.filter(({ type }) => type === 'noun');
+    nouns.forEach((word, i) => {
+      const x = MIDDLE + (i < NOUNS_EACH ? -1 : 1) * 130;
+      const y = 134 + (i % NOUNS_EACH) * 38;
+      if (word.id !== 'sword' && !words.isKnown(word)) {
+        this.page.add(handwriting(this, x, y, '?', 34, { align: 'center', dark: 0.75 }));
+        return;
+      }
+      this.page.add(handwriting(this, x, y, word.text, 34, { align: 'center' }));
+      const width = textWidth(word.text, 34) + 44;
+      const pick = () => {
+        if (this.flipping) return;
+        words.lend([word.id]);
+        level.duel = true;
+        this.play();
+      };
+      this.choices.add({ x: x - width / 2, y: y - 28, width, height: 37, pick });
+    });
   }
 
   private collectedWords(): void {
@@ -215,7 +246,7 @@ export class MenuScene extends Phaser.Scene {
         marginX: 78,
       });
       if (page === 'contents') drawTitle(pencil);
-      else pencil.write({ how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
+      else pencil.write({ duel: 'Duel', how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
       if (page === 'how') drawHowTo(pencil);
       if (page === 'words') drawWordTypes(pencil);
       if (page === 'mobs') drawMobs(pencil);
@@ -281,11 +312,12 @@ function drawHowTo(pencil: Pencil): void {
     'Without letters, or with R, they are gone.',
     'Throws and shots go to the crosshair.',
     'A missed parry needs a moment.',
+    'A swing just in time parries a noun.',
     'Parry in the air to fly up.',
     'Strike down in the air to bounce.',
     'Jump out of a slide to fly far.',
   ];
-  tips.forEach((tip, i) => pencil.write(tip, x, 262 + i * 21.6, 21));
+  tips.forEach((tip, i) => pencil.write(tip, x, 260 + i * 19.6, 20));
 }
 
 /** A computer mouse with one button shaded. */

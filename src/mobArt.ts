@@ -420,3 +420,20 @@ export function flamesOn(scene: Phaser.Scene, width: number, frame: number): str
     }
   });
 }
+
+/** Little stars that go around the head. */
+export function dizzyStars(scene: Phaser.Scene, frame: number): string {
+  return drawnTexture(scene, `dizzy:${frame}`, 60, 24, (pencil) => {
+    for (let i = 0; i < 3; i++) {
+      const angle = ((i + frame / 3) / 3) * Math.PI * 2;
+      const x = 30 + Math.cos(angle) * 20;
+      const y = 12 + Math.sin(angle) * 5;
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI + 0.3;
+        const dx = Math.cos(a) * 5;
+        const dy = Math.sin(a) * 5;
+        pencil.stroke([{ x: x - dx, y: y - dy }, { x: x + dx, y: y + dy }], { width: 1.8, dark: 1.4, wobble: 0, taper: false });
+      }
+    }
+  });
+}

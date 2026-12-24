@@ -1,5 +1,5 @@
 import { TILE } from './config';
-import { LEVELS } from './levels';
+import { DUEL_PLAN, LEVELS } from './levels';
 
 export const ROWS = 24;
 export const WORLD_H = ROWS * TILE;
@@ -15,6 +15,8 @@ const GROUNDS = 'weg';
 /** The level he is in. Remembers it in the browser, so Play goes on where he was. */
 class Level {
   index = 0;
+  /** He is in a duel, not in a level. Afterwards he goes on where he was. */
+  duel = false;
   /** Cracked blocks he has broken since the level started. */
   private broken = new Set<string>();
   private shut = new Set<DoorLetter>();
@@ -51,11 +53,18 @@ class Level {
 
   /** Whether there is a level that many pages further. */
   has(way: number): boolean {
-    return LEVELS[this.index + way] !== undefined;
+    return !this.duel && LEVELS[this.index + way] !== undefined;
   }
 
   get plan() {
-    return LEVELS[this.index];
+    return this.duel ? DUEL_PLAN : LEVELS[this.index];
+  }
+
+  /** The room of a duel: the space between its walls, and the height of its floor. */
+  get room(): { left: number; right: number; floor: number } {
+    const { map } = DUEL_PLAN;
+    const row = map.findIndex((cells) => cells.includes('P'));
+    return { left: map[row].search(/[^#]/) * TILE, right: (map[row].lastIndexOf('.') + 1) * TILE, floor: (row + 1) * TILE };
   }
 
   get cols(): number {
@@ -114,7 +123,7 @@ class Level {
 
 export const level = new Level();
 
-LEVELS.forEach(({ map }, i) => {
+[...LEVELS, DUEL_PLAN].forEach(({ map }, i) => {
   if (map.length !== ROWS) throw new Error(`Level ${i + 1} has ${map.length} rows, expected ${ROWS}`);
   map.forEach((row, r) => {
     if (row.length !== map[0].length) throw new Error(`Level ${i + 1}, row ${r + 1} has ${row.length} letters, expected ${map[0].length}`);

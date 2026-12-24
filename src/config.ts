@@ -84,6 +84,35 @@ export const PARRY = {
   safeTime: 0.4,
   /** How long the attacker is dizzy. Hits on a dizzy enemy count double. */
   dizzyTime: 1.8,
+  /**
+   * A swing of a close-range noun parries too, but only attackers who have a noun themselves. It has to go to the side
+   * they are on, and start to cut around the moment they hit: from this long before until this long after it.
+   */
+  beforeCut: 0.05,
+  afterCut: 0.06,
+  /** Swinging again and again does not parry: he has to wait this long after a swing. */
+  freshAfter: 0.2,
+};
+
+/** Two stick men against each other. */
+export const DUEL = {
+  /** A hit never erases more letters than this. */
+  letters: 2,
+  /** After a hit nothing can hurt him for this long, or until he swings. */
+  safeTime: 1.2,
+  /** Whose swing is parried cannot do anything for this long. */
+  stagger: 0.55,
+  /** Two swings that meet throw both back this fast, and hold them for this long. */
+  clash: 250,
+  clashTime: 0.12,
+  /** Whoever swings a bit later, but in time, parries the other one. Within so many seconds it is a clash. */
+  same: 0.035,
+  /** So long the fencer draws back before he swings, for everyone to see. */
+  warns: 0.22,
+  /** Standing in the same spot pushes them apart, this much faster with every step. */
+  apart: 45,
+  /** The next round begins this many milliseconds after the last letter is gone. */
+  pause: 1500,
 };
 
 /** The "slide" verb, and what the adverbs do to it. */

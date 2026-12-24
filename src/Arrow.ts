@@ -30,8 +30,8 @@ const solidAt = (x: number, y: number) => cellAt(Math.floor(x / TILE), Math.floo
 /** Shot by the bow or the slingshot. An arrow stays in the wall it hits for a moment. */
 export class Arrow implements Flying {
   gone = false;
-  private x: number;
-  private y: number;
+  x: number;
+  y: number;
   private before: Pt;
   private vx: number;
   private vy: number;

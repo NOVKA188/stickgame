@@ -67,6 +67,8 @@ His health is the word "health" in the corner. Every hit erases a letter. Withou
 - **Air parry:** a parry in the air throws you up, higher than a jump.
 - **Wall kick:** jump right after hitting a wall at high speed, and you leave it just as fast.
 
+- **Swing parry:** when an enemy strikes with a noun, swing your own close-range noun at it just before it lands. That is a parry too, but only to the side you swing at, and only if you did not swing right before. Enemies without a noun, what they shoot and the bosses still need the right mouse button. For now the fencer is the only one who holds a noun.
+
 ### Ground
 
 - **White-out** is slippery, and slides go twice as far on it.
@@ -84,6 +86,19 @@ There are four levels: ruled paper, squared paper, a sketchbook with white-out, 
 A boss waits on the last page of each level: a **stapler**, a **calculator**, **scissors** and a **metronome**, which does everything on the beat. The doors shut behind you, your health is whole again, and the boss's name at the bottom of the screen is its health. Every attack has its own warning and can be dodged or parried. A parried bite or fall makes the boss dizzy, and then it takes more damage. What it shoots flies back when you parry it. At half health it gets faster. Bouncing on its head works once or twice, then it shoots straight up.
 
 If you press R, you start this level again. If you lose, it is the very first page. Both cost all your words, like everywhere.
+
+### Duels
+
+Choose Duel in the main menu, then a noun he has had before (the sword is always there), and fight the **fencer**: another stick man, with a mask and a sword. He follows the same rules as you, and his name is his health. Heavy nouns take two letters at once.
+
+- He draws his sword back before he swings. Swing in the last moment before it lands, or use the right mouse button, and he is parried and sees stars.
+- He parries too, so do not just keep swinging.
+- Two swings that begin in the same moment clash. Both are thrown back, and nobody is hurt.
+- After a round the next one begins. R starts it again, and Esc goes back to the menu.
+
+A duel changes nothing about the words he carries or the level he is in.
+
+Nobody wrote down how the fencer has to fight. He is a small neural network that has learned it in duels, against itself and against made-up players with every noun. He sees you about a fifth of a second late, like a person would. See [training](training/README.md).
 
 There is no explaining text inside the game itself. Explanations belong on the How to play page.
 
@@ -109,12 +124,15 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | `src/mobs.ts`, `src/Mob.ts`, `src/mobArt.ts` | The enemies: their health, how they behave, and how they are drawn |
 | `src/bosses.ts`, `src/Boss.ts`, `src/Scissors.ts`, `src/Metronome.ts` | The bosses and their attacks. How they are drawn is in the files with `Art` in their name |
 | `src/Fight.ts`, `src/Door.ts` | The room of a boss: doors, camera, start and end of the fight |
+| `src/Duel.ts`, `src/Fencer.ts` | Two stick men against each other, and the one with the mask |
+| `src/Head.ts`, `src/brain.ts`, `training/` | How the fencer decides, what he has learned, and how he learned it |
 | `src/Shot.ts`, `src/face.ts` | Everything enemies shoot, and the eyes they have |
 | `src/words.ts` | Every word in the game, how often a verb can be used, and which words he carries and has equipped |
 | `src/effects.ts`, `src/rubber.ts` | Dust, scraps of paper, crossed out and ripped enemies, shaking, the eraser |
 | `src/sound.ts` | Every sound. They are made by code too, there are no sound files |
 | `src/config.ts` | How many words he can carry, what words do on enemies, the ground, camera zoom, pencil darkness, run speed, jump height, gravity, wall jump, the health word, parry timing, the slide, and what the nouns and adjectives do |
-| `src/Player.ts` | Controls, movement and what the words do |
+| `src/Player.ts` | Movement of a stick man, and what the words do |
+| `src/controls.ts` | Keyboard and mouse |
 | `src/Boomerang.ts`, `src/Arrow.ts`, `src/Bomb.ts`, `src/YoYo.ts`, `src/DrawnLine.ts` | What he throws and shoots, and the line that the pencil draws |
 | `src/Box.ts`, `src/Crack.ts`, `src/StickyNote.ts` | Boxes with words, blocks that break, notes that come off |
 | `src/air.ts` | The surface of the ink, and the lines in the wind |

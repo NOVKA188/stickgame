@@ -1,0 +1,38 @@
+// Opens the game in a browser without a window, and lets training/gym.js run duels in it.
+// One request per line on the standard input, one answer per line on the standard output.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createInterface } from 'node:readline';
+import { createServer } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = new URL('..', import.meta.url).pathname;
+const server = await createServer({ root, logLevel: 'error', server: { port: 0, hmr: false, watch: null } });
+await server.listen();
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
+page.on('pageerror', (error) => console.error(error.stack));
+
+// Nobody looks and nobody listens, so effects and sounds only cost time.
+const script = (body) => (route) => route.fulfill({ contentType: 'text/javascript', body });
+const effects = [...readFileSync(`${root}src/effects.ts`, 'utf8').matchAll(/^export function (\w+)/gm)].map(([, name]) => name);
+await page.route(/\/src\/effects\.ts/, script(effects.map((name) => `export const ${name} = () => {};`).join('\n')));
+await page.route(/\/src\/sound\.ts/, script('export const sound = { on: false, play() {}, toggle() {} };'));
+
+await page.goto(`http://localhost:${server.httpServer.address().port}/`);
+await page.waitForFunction(() => window.game);
+await page.evaluate(async () => {
+  window.gym = await import('/training/gym.js');
+  await window.gym.open();
+});
+console.log('ready');
+
+const weights = (file) => readFileSync(file).toString('base64');
+for await (const line of createInterface({ input: process.stdin })) {
+  const { what, now, old = [], out, ...rest } = JSON.parse(line);
+  const { rows, results, ...table } = await page.evaluate(({ what, ...request }) => window.gym[what](request), { what, now: weights(now), old: old.map(weights), ...rest });
+  if (rows) writeFileSync(out, Buffer.from(rows, 'base64'));
+  console.log(JSON.stringify(results ?? table));
+}
+await browser.close();
+await server.close();

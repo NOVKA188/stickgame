@@ -11,7 +11,7 @@ export interface BossHealth {
 }
 
 /** How much of the ground is seen below the floor of the room. */
-const BELOW = 90;
+export const BELOW = 90;
 
 /** The room of the boss. It shuts when he comes in, and opens again when the boss is beaten. */
 export class Fight {
@@ -31,7 +31,6 @@ export class Fight {
     this.state = boss ? 'waiting' : 'won';
     this.entrance = new Door(scene, '[', solid);
     this.exit = new Door(scene, ']', solid);
-    scene.registry.set('boss', undefined);
     // He is drawn in front of it.
     if (boss) scene.children.moveBelow(boss.view, player.view);
   }

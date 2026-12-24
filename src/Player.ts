@@ -3,25 +3,26 @@ import { Actor, STEP_MS } from './Actor';
 import { Arrow, type ArrowKind } from './Arrow';
 import { Bomb } from './Bomb';
 import { Boomerang } from './Boomerang';
-import { ADJECTIVES, ADVERBS, ARROW, BALL, BOMB, BOOMERANG, BOUNCE_HEIGHT, COMBO_TIME, FLOAT, HEALTH, LINE, MOVE, NOUNS, PARRY, RES, SHIELD_REST, SLAM, SLIDE, SPIN, TERRAIN, TILE, VANISH, WORN, YOYO, type NounKind, type NounSize } from './config';
+import { ADJECTIVES, ADVERBS, ARROW, BACKSTAB, BALL, BOMB, BOOMERANG, BOUNCE_HEIGHT, COMBO_TIME, DUEL, FLOAT, HEALTH, LINE, MOVE, NOUNS, PARRY, RES, SHIELD_REST, SLAM, SLIDE, SPIN, TERRAIN, TILE, VANISH, WORN, YOYO, type NounKind, type NounSize } from './config';
 import { ATTACKS } from './attacks';
-import { cursor } from './cursor';
+import { Hands, type Controls, type Key } from './controls';
 import { DrawnLine, lineKind, roomAround } from './DrawnLine';
 import { brokenGuard, bubbles, crack, dust, erase, impact, parryRing, redraw, release, shake, spark, speedLine } from './effects';
 import { airAt, cellAt, holds, isBlock, letterAt } from './level';
 import type { Arena } from './Mob';
+import { dizzyStars } from './mobArt';
 import { drawFlyingBoomerang, drawFlyingYoYo, drawGlue, drawNoun, drawOpenUmbrella, drawSpikes, drawWhipping, drawWhirl, nounBox, OPEN, whipBox, type NounId, type Pull } from './nounArt';
 import type { Pt } from './pencil';
 import { showSmear, smearAt } from './smear';
 import { sound } from './sound';
-import { AIM_FRAMES, AIM_STEP, animFor, attackOf, BOW, drawingAt, forgetStances, momentOf, prepareStances, type Act, type AttackName } from './stances';
+import { AIM_FRAMES, AIM_STEP, animFor, attackOf, BOW, drawingAt, momentOf, prepareStances, type Act, type AttackName } from './stances';
 import { gripOf, STICKMAN_KEY, STICKMAN_ORIGIN } from './stickman';
 import { newSwing, type Aim, type Effects, type Flying, type Strike } from './strike';
 import { drawnTexture } from './ui';
-import { words, type Word } from './words';
+import { words as hisWords, type Word, type WordBook } from './words';
 import { stretch, stringTexture, YoYo } from './YoYo';
 
-const BODY_W = 22;
+export const BODY_W = 22;
 const BODY_H = 66;
 /** Height while sliding: fits under a ceiling one tile high. */
 const SLIDE_H = 34;
@@ -52,12 +53,38 @@ const TWIRL_TIME = 0.24;
 /** A strike down that goes on until he lands stays at this moment. */
 const PLUNGE_AT = 0.6;
 
+/** What one can see of a stick man. All times are in seconds. */
+export interface Look extends Pt {
+  vx: number;
+  vy: number;
+  facing: number;
+  grounded: boolean;
+  /** The side of a wall right next to him, or 0. */
+  wall: number;
+  noun?: NounId;
+  /** How far his noun reaches from the middle of his body, and how many letters it takes. */
+  reach: number;
+  letters: number;
+  /** How far along his swing is, from 0 to 1, and how long until it cuts. */
+  swing: number;
+  toCut: number;
+  aim?: Aim;
+  sinceSwing: number;
+  guarding: boolean;
+  /** Until he can parry again. */
+  guardRest: number;
+  /** A hit or a parry has thrown him back, and for so long he can do nothing. */
+  helpless: number;
+  safe: number;
+  health: number;
+}
+
 /** The stick man. */
 export class Player extends Actor {
   /** Letters left in the health word. */
   health = HEALTH.word.length;
 
-  private figure: Phaser.GameObjects.Sprite;
+  protected figure: Phaser.GameObjects.Sprite;
   /** The noun in his hand. */
   private held: Phaser.GameObjects.Image;
   private holding = '';
@@ -70,7 +97,7 @@ export class Player extends Actor {
   private whirl: Phaser.GameObjects.Image;
   private guard: Phaser.GameObjects.Image;
   private glue: Phaser.GameObjects.Image;
-  private keys: Record<'left' | 'right' | 'up' | 'down' | 'jump' | 'verb', Phaser.Input.Keyboard.Key[]>;
+  private stars: Phaser.GameObjects.Image;
 
   // All of these are seconds left.
   private coyote = 0;
@@ -124,7 +151,11 @@ export class Player extends Actor {
   private combo = 0;
   /** Seconds since this attack began, and since the last one was over. */
   private swung = 0;
+  /** So many seconds he draws his noun back before every swing. */
+  protected warns = 0;
   private sinceSwing = 9;
+  /** This swing did not come right after another one, so it can parry. */
+  private fresh = false;
   /** How far the dust and the cracks of this attack are: before the cut, in it, after it. */
   private mark = 0;
   /** How long this swing takes. */
@@ -154,6 +185,12 @@ export class Player extends Actor {
   private way: Pt = { x: 1, y: 0 };
   /** The way he goes. He can aim the other way meanwhile. */
   heading = 1;
+  /** The other stick man, in a duel. */
+  rival?: Player;
+  /** The last swings of his rival that reached him. */
+  private hitBy: number[] = [];
+  /** Seconds that he sees stars, because his swing was parried. */
+  private dizzy = 0;
   /** The noun of the number key he pressed. He changes to it as soon as this swing is over. */
   private wanted?: Word;
   /** Where the last hit came from that he blocked. */
@@ -199,9 +236,14 @@ export class Player extends Actor {
   private clinging = false;
   private blinking = false;
 
-  constructor(scene: Phaser.Scene, x: number, feetY: number) {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    feetY: number,
+    readonly controls: Controls = new Hands(scene),
+    protected words: WordBook = hisWords,
+  ) {
     super(scene, x, feetY, BODY_W, BODY_H);
-    forgetStances(scene, carriedNouns());
 
     this.held = scene.add.image(0, 0, '__WHITE').setVisible(false);
     this.openUmbrella = scene.add.image(0, 0, '__WHITE').setOrigin(OPEN.handX / OPEN.width, OPEN.handY / OPEN.height).setScale(1 / RES).setVisible(false);
@@ -219,42 +261,23 @@ export class Player extends Actor {
       drawGlue(pencil, 15);
     });
     this.glue = scene.add.image(0, 0, glue).setOrigin(0.5, 28 / 34).setScale(1 / RES).setVisible(false);
-    this.view.add([this.smear, this.string, this.held, this.openUmbrella, this.figure, this.whirl, this.guard, this.spikes, this.glue]);
+    this.stars = scene.add.image(0, -86, dizzyStars(scene, 0)).setScale(1 / RES).setVisible(false);
+    this.view.add([this.smear, this.string, this.held, this.openUmbrella, this.figure, this.whirl, this.guard, this.spikes, this.glue, this.stars]);
     this.holdNoun();
-    words.on('change', this.holdNoun, this);
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => words.off('change', this.holdNoun, this));
+    this.words.on('change', this.holdNoun, this);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.words.off('change', this.holdNoun, this));
 
-    const keyboard = scene.input.keyboard!;
-    const add = (...codes: string[]) => codes.map((code) => keyboard.addKey(code));
-    this.keys = {
-      left: add('LEFT', 'A'),
-      right: add('RIGHT', 'D'),
-      up: add('UP', 'W'),
-      down: add('DOWN', 'S'),
-      jump: add('SPACE'),
-      verb: add('SHIFT'),
-    };
-    for (const key of this.keys.jump) {
-      key.on('down', () => {
-        this.buffer = MOVE.jumpBuffer;
-      });
-    }
-    for (const key of this.keys.verb) {
-      key.on('down', () => {
-        this.verbBuffer = MOVE.jumpBuffer;
-      });
-    }
-    // The key, not the sign on it: in some countries the numbers need Shift.
-    keyboard.on('keydown', ({ code }: KeyboardEvent) => {
-      if (code.startsWith('Digit')) this.wanted = words.foundOf('noun')[Number(code.slice(5)) - 1] ?? this.wanted;
-    });
-    const onPress = (pointer: Phaser.Input.Pointer) => {
-      if (pointer.button === 0) this.strikeBuffer = MOVE.jumpBuffer;
-      if (pointer.button === 2) this.parryBuffer = MOVE.jumpBuffer;
-    };
-    // Clicks on the empty space around the game count too.
-    scene.input.on(Phaser.Input.Events.POINTER_DOWN, onPress);
-    scene.input.on(Phaser.Input.Events.POINTER_DOWN_OUTSIDE, onPress);
+    controls.use(
+      (what) => {
+        if (what === 'jump') this.buffer = MOVE.jumpBuffer;
+        if (what === 'verb') this.verbBuffer = MOVE.jumpBuffer;
+        if (what === 'noun') this.strikeBuffer = MOVE.jumpBuffer;
+        if (what === 'parry') this.parryBuffer = MOVE.jumpBuffer;
+      },
+      (number) => {
+        this.wanted = this.words.foundOf('noun')[number - 1] ?? this.wanted;
+      },
+    );
 
     this.placeAt(x, feetY);
     this.showHealth();
@@ -274,7 +297,7 @@ export class Player extends Actor {
     this.ghost = this.swimming = this.windy = false;
     this.ground = '';
     this.body.setAllowGravity(true);
-    this.wallCoyote = this.lock = this.wallHit = this.lastSpeed = this.knocked = 0;
+    this.wallCoyote = this.lock = this.wallHit = this.lastSpeed = this.knocked = this.dizzy = 0;
     this.jumping = this.clinging = this.diving = this.plunging = this.floating = false;
     this.rising = 0;
     this.shock = this.burst = this.wanted = undefined;
@@ -336,13 +359,13 @@ export class Player extends Actor {
 
   /** What the adjective does to everyone his noun hits. */
   private get effects(): Effects {
-    return { sticky: words.has('sticky'), double: words.has('double'), burning: words.has('burning'), hungry: words.has('hungry') };
+    return { sticky: this.words.has('sticky'), double: this.words.has('double'), burning: this.words.has('burning'), hungry: this.words.has('hungry') };
   }
 
   private shockStrike(): Strike | undefined {
     if (!this.shock) return undefined;
     const { x, y } = this;
-    const reach = words.has('big') ? SLAM.bigReach : SLAM.reach;
+    const reach = this.words.has('big') ? SLAM.bigReach : SLAM.reach;
     const { damage } = this.size('hammer');
     const area = { left: x - reach, right: x + reach, top: y - 26, bottom: y + 5 };
     return { swing: this.shock.swing, damage, aim: 'side', fromX: x, push: this.push('hammer'), effects: this.effects, carries: false, ...area };
@@ -381,6 +404,43 @@ export class Player extends Actor {
     return { swing: this.burst.swing, damage, aim: 'side', fromX: x, push: 1.5, effects: {}, carries: false, swats: true, left: x - reach, right: x + reach, top: y - reach, bottom: y + reach * 0.7 };
   }
 
+  get look(): Look {
+    const noun = this.noun();
+    const size = noun && this.size(noun);
+    const swings = this.swinging > 0;
+    return {
+      x: this.x,
+      y: this.y,
+      vx: this.body.velocity.x,
+      vy: this.body.velocity.y,
+      facing: this.facing,
+      grounded: this.grounded,
+      wall: this.grounded || this.wallCoyote <= 0 ? 0 : this.wall,
+      noun,
+      reach: size ? size.length + 24 : 0,
+      letters: size ? Math.min(DUEL.letters, size.damage) : 0,
+      swing: swings ? this.swingProgress() : 0,
+      toCut: noun && swings ? Math.max(0, NOUNS[noun].hits[0] * this.swingTime - this.swung) : 0,
+      aim: swings ? this.strikeAim : undefined,
+      sinceSwing: this.sinceSwing,
+      guarding: this.parrying > 0,
+      guardRest: Math.max(0, this.parryCooldown, this.parryRest),
+      helpless: Math.max(0, this.knocked),
+      safe: Math.max(0, this.safe),
+      health: this.health,
+    };
+  }
+
+  /** Everything of his that is flying around. */
+  get thrownThings(): readonly Pt[] {
+    return this.thrown ? [...this.flying, this.thrown] : this.flying;
+  }
+
+  /** The middle of his head in this drawing, and how far it is tilted. */
+  protected get headPlace(): Pt & { angle: number } {
+    return gripOf(this.figure.frame).head;
+  }
+
   /** Middle of his body, where shots are aimed at. */
   get middle(): Pt {
     return { x: this.x, y: this.y - 38 };
@@ -400,7 +460,7 @@ export class Player extends Actor {
   }
 
   private lookAtCursor(): void {
-    this.target = cursor.inWorld(this.scene.cameras.main);
+    this.target = this.controls.target;
     const [dx, dy] = [this.target.x - this.x, this.target.y - this.y + HAND];
     const far = Math.hypot(dx, dy);
     if (far > 8) this.way = { x: dx / far, y: dy / far };
@@ -412,8 +472,11 @@ export class Player extends Actor {
     if (!this.clinging && Math.abs(this.way.x) > 0.12) this.facing = Math.sign(this.way.x);
   }
 
-  /** Something hits him from this spot. Tells whether he parried it, his umbrella kept it off, he was hurt, or could not be hurt. */
-  takeHit(from: Pt, letters = 1): 'parried' | 'blocked' | 'hurt' | 'safe' {
+  /**
+   * Something hits him from this spot. Tells whether he parried it, his umbrella kept it off, he was hurt, or could not be hurt.
+   * A swing only parries somebody `armed`: with a noun in his hand.
+   */
+  takeHit(from: Pt, letters = 1, armed = false): 'parried' | 'blocked' | 'hurt' | 'safe' {
     if (!this.alive || this.safe > 0 || this.erased || (this.how === 'safely' && (this.low || this.spinning > 0))) return 'safe';
     if (this.floating && this.isAbove(from)) {
       this.staySafe(0.3, false);
@@ -424,15 +487,13 @@ export class Player extends Actor {
     if (this.parrying > 0) {
       this.parrying = 0;
       this.blocked = 0.2;
-      this.blockedFrom = from;
       // He looks at what he blocked, unless he is told to look the other way.
       if (this.direction() === 0 && Math.abs(from.x - this.x) > 6) this.facing = from.x < this.x ? -1 : 1;
-      this.staySafe(PARRY.safeTime, false);
-      if (!this.grounded) this.throwUp(LAUNCH_SPEED);
-      sound.play('parry');
-      shake(this.scene, 3, 110);
-      parryRing(this.scene, this.middle.x, this.middle.y);
-      spark(this.scene, this.guardPoint.x, this.guardPoint.y, 1.3);
+      this.meet(from);
+      return 'parried';
+    }
+    if (armed && this.swingMeets(from)) {
+      this.meet(from);
       return 'parried';
     }
     if (this.shieldCovers(from)) {
@@ -461,6 +522,69 @@ export class Player extends Actor {
     return 'hurt';
   }
 
+  /** He parried what comes from this spot, with his guard or with a swing. */
+  private meet(from: Pt): void {
+    this.blockedFrom = from;
+    this.staySafe(PARRY.safeTime, false);
+    if (!this.grounded) this.throwUp(LAUNCH_SPEED);
+    sound.play('parry');
+    shake(this.scene, 3, 110);
+    parryRing(this.scene, this.middle.x, this.middle.y);
+    spark(this.scene, this.guardPoint.x, this.guardPoint.y, 1.3);
+  }
+
+  /** Whether his swing is a parry for what comes from this spot. The noun has to start to cut right now, and to that side. */
+  swingMeets(from: Pt): boolean {
+    const noun = this.noun();
+    if (!noun || this.aims || this.swinging <= 0 || !this.fresh) return false;
+    const { hits, shape }: NounKind = NOUNS[noun];
+    const sinceCut = this.swung - hits[0] * this.swingTime;
+    if (sinceCut < -PARRY.beforeCut || sinceCut > PARRY.afterCut) return false;
+    const [dx, dy] = [from.x - this.middle.x, from.y - this.middle.y];
+    const ahead = { side: shape === 'round' ? Math.abs(dx) : dx * this.facing, up: -dy, down: dy }[this.strikeAim];
+    const aside = Math.abs(this.strikeAim === 'side' ? dy : dx);
+    return ahead > -6 && aside <= Math.max(28, ahead * 1.6);
+  }
+
+  /** Seconds since he began to swing. */
+  get swingAge(): number {
+    return this.swung + this.warns;
+  }
+
+  /** What his rival hits him with right now, if it has not reached him before. */
+  get hitNow(): Strike | undefined {
+    return this.rival?.strikes.find(({ swing, left, top, right, bottom }) => !this.hitBy.includes(swing) && this.touches(left, top, right, bottom));
+  }
+
+  /** His rival hits him with this. */
+  sufferFrom(rival: Player, strike: Strike): ReturnType<Player['takeHit']> {
+    this.hitBy = [strike.swing, ...this.hitBy].slice(0, 6);
+    const { swing, left, right, top, bottom, fromX, damage, sneaky } = strike;
+    const byHand = swing === rival.strike?.swing;
+    const behind = sneaky && this.facing === (this.x < fromX ? -1 : 1);
+    const from = byHand ? rival.middle : { x: fromX, y: (top + bottom) / 2 };
+    // Only an answer is a parry: his own swing has to be the later one.
+    const answers = !byHand || rival.swingAge >= this.swingAge;
+    const result = this.takeHit(from, Math.min(DUEL.letters, behind ? damage * BACKSTAB : damage), answers);
+    strike.landed?.();
+    if (result === 'hurt') {
+      const x = Phaser.Math.Clamp((left + right) / 2, this.x - BODY_W / 2, this.x + BODY_W / 2);
+      impact(this.scene, x, Phaser.Math.Clamp((top + bottom) / 2, this.y - BODY_H, this.y - 8), { x: Math.sign(this.x - fromX) || 1, y: 0 }, 0.8);
+      if (strike.aim === 'down' && strike.carries) rival.bounce();
+    }
+    if (result === 'parried' && byHand) rival.stumble(this.x, DUEL.stagger);
+    return result;
+  }
+
+  /** He is thrown back, away from this spot, and cannot do anything for a moment. When that takes longer he sees stars. */
+  stumble(fromX: number, time: number, speed = 230): void {
+    this.swinging = this.parrying = this.strikeBuffer = this.parryBuffer = 0;
+    this.plunging = false;
+    this.knocked = time;
+    this.dizzy = time > 0.3 ? time : 0;
+    this.body.setVelocity((this.x < fromX ? -1 : 1) * speed, -110);
+  }
+
   /** Whether his shield is up, and between him and this spot. */
   private shieldCovers(from: Pt): boolean {
     if (this.noun() !== 'shield' || this.shieldRest > 0 || this.low || this.spinning > 0) return false;
@@ -479,7 +603,7 @@ export class Player extends Actor {
   bounce(): void {
     sound.play('bounce');
     this.press = 1.2;
-    this.body.setVelocityY(words.has('bouncy') ? -HIGH_BOUNCE_SPEED : -BOUNCE_SPEED);
+    this.body.setVelocityY(this.words.has('bouncy') ? -HIGH_BOUNCE_SPEED : -BOUNCE_SPEED);
     this.jumping = this.plunging = false;
     this.swinging = Math.min(this.swinging, this.swingTime * 0.3);
     this.canDive = true;
@@ -529,7 +653,7 @@ export class Player extends Actor {
     this.press = 0.72;
     this.swinging = this.parrying = this.blocked = this.spinning = 0;
     this.plunging = false;
-    this.staySafe(HEALTH.safeTime, true);
+    this.staySafe(this.rival ? DUEL.safeTime : HEALTH.safeTime, true);
     this.showHealth();
   }
 
@@ -539,7 +663,7 @@ export class Player extends Actor {
   }
 
   /** The health word on the screen listens to this. */
-  private showHealth(): void {
+  protected showHealth(): void {
     this.scene.registry.set('health', this.health);
   }
 
@@ -564,6 +688,7 @@ export class Player extends Actor {
     this.landing -= dt;
     if (this.swinging > 0 && this.swinging <= dt) this.endAttack();
     this.swinging -= dt;
+    if (this.swinging > 0 && this.swung < 0 && this.swung + dt >= 0) this.soundSwing();
     this.swung += dt;
     this.sinceSwing = this.swinging > 0 ? 0 : this.sinceSwing + dt;
     this.twirling -= dt;
@@ -575,6 +700,7 @@ export class Player extends Actor {
     // A click while he gets a new bomb or new paper balls counts as soon as he has them.
     if (this.strikeBuffer <= 0 || !this.reloading) this.strikeBuffer -= dt;
     this.knocked -= dt;
+    this.dizzy -= dt;
     this.safe -= dt;
     this.stuck -= dt;
     this.verbBuffer -= dt;
@@ -707,7 +833,7 @@ export class Player extends Actor {
     const up = this.isDown('jump') && this.inControl();
     if (!up && this.grounded) return;
     body.setGravityY(-MOVE.gravity);
-    const open = up && words.has('umbrella') && this.swinging <= 0 && this.spinning <= 0;
+    const open = up && this.words.has('umbrella') && this.swinging <= 0 && this.spinning <= 0;
     const goal = up ? -(open ? TERRAIN.umbrellaLift : TERRAIN.lift) : TERRAIN.windFall;
     // A jump that is faster than the wind is not slowed down much.
     const rate = up && body.velocity.y < goal ? 900 : 2100;
@@ -742,7 +868,7 @@ export class Player extends Actor {
 
     if (!this.plunging) return;
     const { body } = this;
-    const hammer = words.has('hammer');
+    const hammer = this.words.has('hammer');
     if (this.low || this.knocked > 0 || this.parrying > 0 || (!hammer && !this.isDown('down'))) {
       this.plunging = false;
       return;
@@ -756,7 +882,7 @@ export class Player extends Actor {
     this.plunging = false;
     this.swinging = this.swingTime * 0.3;
     if (hammer) this.slam();
-    if (words.has('bouncy')) {
+    if (this.words.has('bouncy')) {
       dust(this.scene, this.x, this.y, 5);
       this.bounce();
     }
@@ -774,7 +900,7 @@ export class Player extends Actor {
     if (this.mark === 1 || !attack.quake) return;
     const x = this.x + facing * (this.size(noun).length + 18);
     if (!holds(Math.floor(x / TILE), Math.floor((y + 4) / TILE)) || cellAt(Math.floor(x / TILE), Math.floor((y - 6) / TILE)) === '#') return;
-    crack(scene, x, y, words.has('big') ? 1.2 : 0.85);
+    crack(scene, x, y, this.words.has('big') ? 1.2 : 0.85);
     dust(scene, x, y, 5);
     shake(scene, 3, 90, { x: 0, y: 1 });
     sound.play('land');
@@ -789,10 +915,10 @@ export class Player extends Actor {
   /** The hammer hits the ground, and everyone standing close by feels it. */
   private slam(): void {
     this.shock = { swing: newSwing(), left: SLAM.time };
-    const reach = words.has('big') ? SLAM.bigReach : SLAM.reach;
+    const reach = this.words.has('big') ? SLAM.bigReach : SLAM.reach;
     for (const side of [-1, -0.5, 0.5, 1]) dust(this.scene, this.x + side * reach * 0.8, this.y, 3);
     crack(this.scene, this.x, this.y, reach / 62);
-    shake(this.scene, words.has('big') ? 7 : 5, 150, { x: 0, y: 1 });
+    shake(this.scene, this.words.has('big') ? 7 : 5, 150, { x: 0, y: 1 });
     sound.play('slam');
   }
 
@@ -823,20 +949,20 @@ export class Player extends Actor {
   /** Something flies to the cursor. It falls a little on its way, so he aims that much higher. */
   private shoot(noun: 'bow' | 'slingshot', { speed, gravity, time }: { speed: number; gravity: number; time: number }, more: Pick<ArrowKind, 'bounces' | 'ball'>, spread = 0): void {
     const from = this.handAt(24);
-    const pace = speed * (words.has('light') ? 1.25 : 1);
+    const pace = speed * (this.words.has('light') ? 1.25 : 1);
     const flight = Math.min(time, Math.hypot(this.target.x - from.x, this.target.y - from.y) / pace);
     const angle = Math.atan2(this.way.y - (gravity * flight) / 2 / pace, this.way.x) + spread;
-    const kind = { damage: this.size(noun).damage, big: words.has('big'), push: this.push(noun), effects: this.effects };
+    const kind = { damage: this.size(noun).damage, big: this.words.has('big'), push: this.push(noun), effects: this.effects };
     this.flying.push(new Arrow(this.scene, from, { x: Math.cos(angle), y: Math.sin(angle) }, this.strikeAim, { speed: pace, gravity, time, ...kind, ...more }));
   }
 
   private shootArrow(): void {
-    this.shoot('bow', ARROW, { bounces: words.has('bouncy') ? ARROW.bounces : 0 });
+    this.shoot('bow', ARROW, { bounces: this.words.has('bouncy') ? ARROW.bounces : 0 });
     this.recoil(1);
   }
 
   private shootBalls(): void {
-    const more = { ball: this.size('slingshot').length * 0.36, bounces: BALL.bounces + (words.has('bouncy') ? ARROW.bounces : 0) };
+    const more = { ball: this.size('slingshot').length * 0.36, bounces: BALL.bounces + (this.words.has('bouncy') ? ARROW.bounces : 0) };
     for (const side of [-1, 0, 1]) this.shoot('slingshot', BALL, more, side * BALL.spread);
     this.recoil(0.8);
   }
@@ -846,25 +972,24 @@ export class Player extends Actor {
     this.kick = 1;
     this.press = 0.93;
     sound.play('arrow');
-    release(this.scene, from.x, from.y, this.way, size * (words.has('big') ? 1.35 : 1));
+    release(this.scene, from.x, from.y, this.way, size * (this.words.has('big') ? 1.35 : 1));
   }
 
   private throwYoYo(): void {
     const size = this.size('yoyo');
-    const adjective = words.inSlot('adjective')?.id;
+    const adjective = this.words.inSlot('adjective')?.id;
     const side = size.width + 44;
     const texture = drawnTexture(this.scene, `flying-yoyo-${adjective}`, side, side, (pencil, ctx) => {
       ctx.translate(side / 2, side / 2);
       drawFlyingYoYo(pencil, size, adjective);
     });
-    const { activePointer } = this.scene.input;
     this.yoyo = new YoYo(
       this.scene,
       () => ({ x: this.view.x + this.facing * 17, y: this.view.y - 40 }),
-      () => (this.noun() === 'yoyo' && activePointer.leftButtonDown() && this.inControl() && !this.erased && !this.low ? this.target : undefined),
+      () => (this.noun() === 'yoyo' && this.controls.holdsNoun && this.inControl() && !this.erased && !this.low ? this.target : undefined),
       this.target,
       texture,
-      { damage: size.damage, half: size.width * 0.6, range: words.has('big') ? YOYO.bigRange : YOYO.range, haste: words.has('light') ? 1.35 : 1, push: this.push('yoyo'), effects: this.effects },
+      { damage: size.damage, half: size.width * 0.6, range: this.words.has('big') ? YOYO.bigRange : YOYO.range, haste: this.words.has('light') ? 1.35 : 1, push: this.push('yoyo'), effects: this.effects },
     );
     this.flying.push(this.yoyo);
     release(this.scene, this.handAt(22).x, this.handAt(22).y, this.way, 0.6);
@@ -875,7 +1000,7 @@ export class Player extends Actor {
     const { scene } = this;
     const far = Math.min(LINE.range, Math.hypot(this.target.x - this.x, this.target.y - this.y + HAND));
     const spot = this.handAt(far);
-    const { length, time } = lineKind(words.has('big'));
+    const { length, time } = lineKind(this.words.has('big'));
     const room = this.linesLeft > 0 ? roomAround(spot, length) : undefined;
     if (!room) {
       sound.play('miss');
@@ -885,7 +1010,7 @@ export class Player extends Actor {
     this.linesLeft--;
     sound.play('draw');
     if (this.lines.length >= LINE.inAir) this.lines[0].rubOut();
-    const adjective = words.inSlot('adjective')?.id;
+    const adjective = this.words.inSlot('adjective')?.id;
     this.lines.push(new DrawnLine(scene, this, room.left, room.right, spot.y, this.facing, { length, time, damage: this.size('pencil').damage, push: this.push('pencil'), effects: this.effects, adjective }));
   }
 
@@ -900,10 +1025,11 @@ export class Player extends Actor {
     release(this.scene, from.x, from.y, this.way, 0.7);
     this.bomb = new Bomb(this.scene as Arena, from, { x: speed.x * share, y: speed.y * share }, {
       size,
-      adjective: words.inSlot('adjective')?.id,
-      fuse: words.has('light') ? BOMB.lightFuse : BOMB.fuse,
-      reach: words.has('big') ? BOMB.bigReach : BOMB.reach,
-      bouncy: words.has('bouncy'),
+      adjective: this.words.inSlot('adjective')?.id,
+      fuse: this.words.has('light') ? BOMB.lightFuse : BOMB.fuse,
+      reach: this.words.has('big') ? BOMB.bigReach : BOMB.reach,
+      bouncy: this.words.has('bouncy'),
+      meets: (...area) => (this.rival?.alive && this.rival.touches(...area)) || (this.scene as Arena).mobs.some((mob) => !mob.gone && mob.touches(...area)),
       push: this.push('bomb'),
       effects: this.effects,
       blast: (x, y, reach) => this.feelBlast(x, y, reach),
@@ -927,7 +1053,7 @@ export class Player extends Actor {
     const size = this.size('boomerang');
     const { way } = this;
     const from = { x: this.x + way.x * 16, y: this.y - HAND + way.y * 16 };
-    const adjective = words.inSlot('adjective')?.id;
+    const adjective = this.words.inSlot('adjective')?.id;
     const side = size.length * 2.2;
     const texture = drawnTexture(this.scene, `flying-${adjective}`, side, side, (pencil, ctx) => {
       ctx.translate(side / 2, side / 2);
@@ -937,9 +1063,9 @@ export class Player extends Actor {
     this.thrown = new Boomerang(this.scene, this, from, way, this.strikeAim, texture, {
       damage: size.damage,
       half: size.length * 0.55,
-      range: words.has('big') ? BOOMERANG.bigRange : BOOMERANG.range,
-      haste: words.has('light') ? 1 / ADJECTIVES.lightTime : 1,
-      bouncy: words.has('bouncy'),
+      range: this.words.has('big') ? BOOMERANG.bigRange : BOOMERANG.range,
+      haste: this.words.has('light') ? 1 / ADJECTIVES.lightTime : 1,
+      bouncy: this.words.has('bouncy'),
       effects: this.effects,
       push: this.push('boomerang'),
     });
@@ -955,9 +1081,9 @@ export class Player extends Actor {
   private float(dt: number): void {
     const { body } = this;
     const busy = this.swinging > 0 || this.parrying > 0 || this.low || this.clinging || this.grounded || this.spinning > 0 || this.swimming || this.erased;
-    this.floating = words.has('umbrella') && !busy && this.inControl() && this.isDown('jump') && body.velocity.y > 0;
+    this.floating = this.words.has('umbrella') && !busy && this.inControl() && this.isDown('jump') && body.velocity.y > 0;
     if (!this.floating) return;
-    const speed = words.has('big') ? FLOAT.big : words.has('light') ? FLOAT.light : FLOAT.speed;
+    const speed = this.words.has('big') ? FLOAT.big : this.words.has('light') ? FLOAT.light : FLOAT.speed;
     if (body.velocity.y > speed) body.setVelocityY(approach(body.velocity.y, speed, 4200 * dt));
   }
 
@@ -966,7 +1092,7 @@ export class Player extends Actor {
     if (this.low && this.sliding > 0) {
       this.body.setVelocityX(this.slideWay * Math.min(MOVE.topSpeed, this.slideSpeed + SLIDE.jumpBoost));
       if (this.sliding <= SLIDE.freeJumpTime) {
-        if (this.paid) words.mend('slide');
+        if (this.paid) this.words.mend('slide');
         dust(this.scene, this.x, this.y, 6);
       }
     }
@@ -1097,7 +1223,7 @@ export class Player extends Actor {
 
   /** Whether he starts this verb now. */
   private ready(verb: string): boolean {
-    return this.verbBuffer > 0 && this.verbRest <= 0 && this.inControl() && words.has(verb);
+    return this.verbBuffer > 0 && this.verbRest <= 0 && this.inControl() && this.words.has(verb);
   }
 
   /** What every verb begins with. It wears, unless this is the free one of "twice". */
@@ -1107,13 +1233,13 @@ export class Player extends Actor {
     this.verbBuffer = this.landing = this.swinging = this.lock = 0;
     this.jumping = this.plunging = false;
     // Read before the verb wears: its last use breaks it, but this one still goes all the way.
-    const adverb = words.inSlot('adverb')?.id;
-    this.how = adverb && words.has(adverb) ? adverb : undefined;
+    const adverb = this.words.inSlot('adverb')?.id;
+    this.how = adverb && this.words.has(adverb) ? adverb : undefined;
     const twice = this.how === 'twice';
     this.paid = !(twice && this.again > 0);
     this.again = twice && this.paid ? ADVERBS.again : 0;
     this.canDive = this.again > 0;
-    if (this.paid) words.wear(verb);
+    if (this.paid) this.words.wear(verb);
   }
 
   private endVerb(rest: number, safe: number = ADVERBS.safeAfter): void {
@@ -1211,9 +1337,9 @@ export class Player extends Actor {
     if (this.how === 'forever' && this.spinning > 0 && this.verbBuffer > 0 && this.spun > 0.2) {
       this.verbBuffer = 0;
       this.spinning = 0;
-    } else if (this.how === 'forever' && this.spinning <= 0 && words.has('spin')) {
+    } else if (this.how === 'forever' && this.spinning <= 0 && this.words.has('spin')) {
       // It goes on, but it also wears.
-      words.wear('spin');
+      this.words.wear('spin');
       this.spinning = SPIN.time;
       sound.play('whirl');
     }
@@ -1338,11 +1464,11 @@ export class Player extends Actor {
 
   private changeNoun(): void {
     if (!this.wanted || this.swinging > 0 || !this.alive) return;
-    if (this.wanted !== words.inSlot('noun')) {
+    if (this.wanted !== this.words.inSlot('noun')) {
       sound.play('click');
       this.twirling = TWIRL_TIME;
     }
-    words.equip(this.wanted);
+    this.words.equip(this.wanted);
     this.wanted = undefined;
   }
 
@@ -1352,9 +1478,14 @@ export class Player extends Actor {
     if (!noun || !this.inHand || this.swinging > 0 || this.low || this.erased || this.spinning > 0 || !this.inControl()) return;
     if (this.parrying > 0 || this.parryRest > 0 || this.reloading) return;
     this.strikeBuffer = 0;
-    this.swinging = this.swingTime = NOUNS[noun].time * this.haste;
+    this.swingTime = NOUNS[noun].time * this.haste;
+    this.swinging = this.swingTime + this.warns;
     this.swing = newSwing();
-    this.swung = this.mark = 0;
+    this.fresh = this.sinceSwing >= PARRY.freshAfter;
+    // In a duel nobody swings while nothing can hurt him.
+    if (this.rival) this.safe = 0;
+    this.swung = -this.warns;
+    this.mark = 0;
     this.released = !this.aims;
     if (noun === 'slingshot') this.rest.slingshot = this.swingTime + BALL.rest * this.haste;
     if (this.released) {
@@ -1365,15 +1496,20 @@ export class Player extends Actor {
     const aim = this.aims && this.strikeAim === 'down' && this.grounded ? 'side' : this.strikeAim;
     this.combo = aim === 'side' && this.sinceSwing < COMBO_TIME ? this.combo + 1 : 0;
     this.move = aim === 'side' ? `side${this.combo % (ATTACKS[noun]?.side.length ?? 1)}` : aim;
-    const { heavy } = attackOf(noun, this.move) ?? {};
-    sound.play(heavy || noun === 'hammer' || words.has('big') ? 'heavySwing' : 'swing');
-    this.plunging = this.strikeAim === 'down' && (noun === 'hammer' || (words.has('bouncy') && this.released));
+    if (this.warns <= 0) this.soundSwing();
+    this.plunging = this.strikeAim === 'down' && (noun === 'hammer' || (this.words.has('bouncy') && this.released));
     // Lifting the hammer takes a moment, he hangs in the air for it.
     if (this.plunging && noun === 'hammer') this.body.setVelocityY(Math.min(this.body.velocity.y, -90));
     if (this.aims) this.turnToCursor();
     else this.turnToAim();
     this.blocked = 0;
     this.landing = 0;
+  }
+
+  private soundSwing(): void {
+    const noun = this.noun();
+    const heavy = noun && attackOf(noun, this.move)?.heavy;
+    sound.play(heavy || noun === 'hammer' || this.words.has('big') ? 'heavySwing' : 'swing');
   }
 
   /** W and S aim up and down. Without them he aims the way he faces. */
@@ -1390,7 +1526,7 @@ export class Player extends Actor {
 
   /** What he holds, if that is anything. */
   private noun(): NounId | undefined {
-    return words.inSlot('noun')?.id as NounId | undefined;
+    return this.words.inSlot('noun')?.id as NounId | undefined;
   }
 
   /** Whether his noun is not on its way somewhere. He can use another one meanwhile. */
@@ -1406,25 +1542,25 @@ export class Player extends Actor {
   }
 
   private size(noun: NounId): NounSize {
-    return words.has('big') ? NOUNS[noun].big : NOUNS[noun].plain;
+    return this.words.has('big') ? NOUNS[noun].big : NOUNS[noun].plain;
   }
 
   /** How long his noun takes for everything, from the adjective. 1 = normal. */
   private get haste(): number {
-    return words.has('light') ? ADJECTIVES.lightTime : words.has('big') ? ADJECTIVES.bigTime : 1;
+    return this.words.has('light') ? ADJECTIVES.lightTime : this.words.has('big') ? ADJECTIVES.bigTime : 1;
   }
 
   private push(noun: NounId): number {
     const kind: NounKind = NOUNS[noun];
-    return kind.push * (words.has('bouncy') ? ADJECTIVES.bouncyPush : 1);
+    return kind.push * (this.words.has('bouncy') ? ADJECTIVES.bouncyPush : 1);
   }
 
   /** Puts the equipped noun in his hand, changed by the adjective. */
   private holdNoun(): void {
     const { scene } = this;
-    prepareStances(scene, carriedNouns());
+    prepareStances(scene, this.words.foundOf('noun').map(({ id }) => id as NounId));
     const noun = this.noun();
-    const adjective = words.inSlot('adjective')?.id;
+    const adjective = this.words.inSlot('adjective')?.id;
     // Words change for other reasons too, like a verb that wears.
     const holding = `${noun}-${adjective}`;
     if (holding === this.holding) return;
@@ -1433,7 +1569,7 @@ export class Player extends Actor {
     this.swinging = this.combo = 0;
     this.released = true;
     if (noun !== 'umbrella') return;
-    const big = words.has('big');
+    const big = this.words.has('big');
     const open = drawnTexture(scene, `open-umbrella-${big}`, OPEN.width, OPEN.height, (pencil, ctx) => {
       ctx.translate(OPEN.handX, OPEN.handY);
       drawOpenUmbrella(pencil, big);
@@ -1444,7 +1580,7 @@ export class Player extends Actor {
   /** The noun in his hand the way it looks right now. */
   private showHeld(noun: NounId): void {
     const { scene } = this;
-    const adjective = words.inSlot('adjective')?.id;
+    const adjective = this.words.inSlot('adjective')?.id;
     const size = this.size(noun);
     if (noun === 'whip' && this.swinging > 0) {
       const at = momentOf(noun, drawingAt(noun, this.shownProgress()));
@@ -1466,17 +1602,23 @@ export class Player extends Actor {
     this.held.setTexture(key).setOrigin(back / (back + front), 0.5).setScale(1 / RES);
   }
 
-  update(delta: number): void {
+  /** He faces where he goes, or where he aims. */
+  private turn(): void {
     const direction = this.direction();
     if (this.low) this.facing = this.slideWay;
     else if (direction !== 0 && this.swinging <= 0 && this.parrying <= 0 && this.blocked <= 0) this.facing = direction;
     else if (direction === 0 && this.aims && this.swinging <= 0 && this.parrying <= 0 && this.blocked <= 0 && this.inControl()) this.turnToCursor();
     if (this.low || !this.aims) this.heading = this.facing;
     else if (direction !== 0) this.heading = direction;
+  }
+
+  update(delta: number): void {
+    this.turn();
     super.update(delta);
     if (!this.scene.physics.world.isPaused) this.press = Phaser.Math.Linear(1, this.press, Math.exp(-delta / 70));
     this.view.setScale(this.facing * (2 - this.press), this.press);
     this.glue.setVisible(this.stuck > 0 && this.grounded);
+    this.stars.setVisible(this.dizzy > 0 && this.alive).setTexture(dizzyStars(this.scene, Math.floor(this.scene.time.now / 140) % 3));
     // Shooting up he flies feet first, and along a wall he lies against it.
     const steep = this.rising <= 0 ? 0 : this.body.blocked.left || this.body.blocked.right ? 90 : 48;
     this.view.setAngle(-steep * this.facing);
@@ -1486,7 +1628,7 @@ export class Player extends Actor {
     this.showSpin();
 
     const noun = this.noun();
-    const act = this.pickAct(direction);
+    const act = this.pickAct(this.direction());
     const attack = this.swinging > 0 && act.startsWith(this.move) ? attackOf(noun, this.move) : undefined;
     const { anims } = this.figure;
     // Every noun is held in its own way.
@@ -1532,7 +1674,7 @@ export class Player extends Actor {
     const air = act.endsWith(':air') || act === 'down';
     // What he throws is not a blade. Only his hand leaves a trail.
     const blade = noun && (AIMED.includes(noun) && noun !== 'pencil' ? { length: 15, width: 4 } : this.size(noun));
-    const smear = noun && blade && attack ? smearAt(this.scene, `${noun}:${act}`, attack, blade, momentOf(noun, drawing), air, AIMED.includes(noun) ? undefined : words.inSlot('adjective')?.id) : undefined;
+    const smear = noun && blade && attack ? smearAt(this.scene, `${noun}:${act}`, attack, blade, momentOf(noun, drawing), air, AIMED.includes(noun) ? undefined : this.words.inSlot('adjective')?.id) : undefined;
     // Falling on and on, he has left it behind.
     showSmear(this.smear, this.plunging && this.swung > this.swingTime * 0.8 ? undefined : smear);
     this.guard.setVisible(this.parrying > 0).setRotation(this.scene.time.now / 90);
@@ -1600,7 +1742,12 @@ export class Player extends Actor {
 
   /** How far along the attack is that he shows. A strike down waits at its lowest point until he lands. */
   private shownProgress(): number {
-    return this.plunging ? Math.min(PLUNGE_AT, this.swung / this.swingTime) : this.swingProgress();
+    const progress = this.plunging ? Math.min(PLUNGE_AT, this.swung / this.swingTime) : this.swingProgress();
+    const noun = this.noun();
+    if (this.warns <= 0 || !noun || this.swinging <= 0) return progress;
+    // He draws back quickly, and stays like that until he swings.
+    const back = (attackOf(noun, this.move)?.cut[0] ?? 0) * 0.96;
+    return Math.max(progress, back * Math.min(1, (this.swung + this.warns) / 0.08));
   }
 
   private pickAct(direction: number): Act {
@@ -1655,17 +1802,14 @@ export class Player extends Actor {
     return Number(this.isDown('right')) - Number(this.isDown('left'));
   }
 
-  private isDown(action: keyof Player['keys']): boolean {
-    return this.keys[action].some((key) => key.isDown);
+  private isDown(key: Key): boolean {
+    return this.controls.isDown(key);
   }
 }
 
 function approach(value: number, target: number, amount: number): number {
   return value < target ? Math.min(value + amount, target) : Math.max(value - amount, target);
 }
-
-/** The nouns he carries. */
-const carriedNouns = () => words.foundOf('noun').map(({ id }) => id as NounId);
 
 function spikesTexture(scene: Phaser.Scene): string {
   return drawnTexture(scene, 'spikes', 80, 60, (pencil, ctx) => {

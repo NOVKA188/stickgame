@@ -23,8 +23,8 @@ const solidAt = (x: number, y: number) => cellAt(Math.floor(x / TILE), Math.floo
 /** Follows the cursor on its string and spins there, until he lets go of the button or it has no swing left. Then it comes back, through anything. */
 export class YoYo implements Flying {
   gone = false;
-  private x: number;
-  private y: number;
+  x: number;
+  y: number;
   private before: Pt;
   private age = 0;
   private sinceHit = 0;

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
 import { cursor, drawCursor } from '../cursor';
+import { level } from '../level';
 import { tallyWidth, textWidth } from '../pencil';
 import { rubAway } from '../rubber';
 import { sound } from '../sound';
@@ -98,10 +99,12 @@ export class EquipScene extends Phaser.Scene {
         sheet.add(wordImage(this, start, baseline, word, size).setAlpha(word === equipped || broken ? 0.3 : 1));
         // The key that puts it in his hand.
         if (type === 'noun') sheet.add(handwriting(this, left + 8, baseline, `${i + 1}`, 21, { dark: 0.6 }));
-        // The little cross throws it away.
-        const cross = left + COLUMN - 24;
-        sheet.add(this.add.image(cross, baseline - 9, crossTexture(this)).setScale(1 / RES));
-        crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: Math.min(24, gap - 5), pick: () => this.throwAway(word, start, baseline, size) });
+        // The little cross throws it away. His word for a duel is only lent.
+        if (!level.duel) {
+          const cross = left + COLUMN - 24;
+          sheet.add(this.add.image(cross, baseline - 9, crossTexture(this)).setScale(1 / RES));
+          crosses.push({ x: cross - 12, y: baseline - 21, width: 24, height: Math.min(24, gap - 5), pick: () => this.throwAway(word, start, baseline, size) });
+        }
         if (broken) return;
         if (tally) sheet.add(tallyImage(this, start + width + 10, baseline, words.usesLeft(word), 14));
         const index = addChoice(word, start - 14, baseline - gap * 0.7, width + tally + 24, gap);

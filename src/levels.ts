@@ -34,6 +34,16 @@ export interface LevelPlan {
   map: string[];
 }
 
+/** Where duels are fought. The room is 19 tiles wide, in the middle of one page. He begins at the P, the fencer on the other side. */
+export const DUEL_PLAN: LevelPlan = {
+  paper: 'squared',
+  map: Array.from({ length: 24 }, (_, row) => {
+    if (row >= 19) return '#'.repeat(32);
+    const inside = { 13: '.......-----.......', 16: '..----.......----..', 18: '...P...............' }[row] ?? '.'.repeat(19);
+    return `#######${inside}######`;
+  }),
+};
+
 export const LEVELS: LevelPlan[] = [
   {
     paper: 'ruled',

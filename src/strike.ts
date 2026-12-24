@@ -41,6 +41,8 @@ export interface Effects {
 /** Something that has left his hand and still hits. */
 export interface Flying {
   readonly gone: boolean;
+  readonly x: number;
+  readonly y: number;
   readonly strike?: Strike;
   step(dt: number): void;
   /** `blend` is how far the drawing is between the last two steps. */
