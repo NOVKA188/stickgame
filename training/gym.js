@@ -13,7 +13,7 @@ const FAR = ['boomerang', 'bow', 'bomb', 'slingshot', 'yoyo', 'pencil'];
 const STEP = 1000 / 60;
 
 /** What he learns from. A letter counts more when it is his own, so he is careful. */
-const GOOD = { hit: 1, hurt: -1.5, parry: 0.5, parried: -0.5, stop: 0.1, win: 2, lose: -2, away: -0.0025 };
+const GOOD = { hit: 1, hurt: -1.2, parry: 1.2, parried: -0.8, stop: 0.1, win: 2, lose: -2, away: -0.01 };
 
 const between = (a, b) => a + Math.random() * (b - a);
 const oneOf = (list) => list[Math.floor(Math.random() * list.length)];
@@ -24,6 +24,8 @@ let scene;
 let steps = 0;
 let time = performance.now();
 let men;
+/** What stays between two duels. Everything else is swept away, nobody else would do it. */
+let lasting;
 const heads = [new Head(), new Head()];
 const player = new MadeUpPlayer(level.room);
 
@@ -95,6 +97,7 @@ export async function open() {
   scene.player.box.body.enable = scene.fencer.box.body.enable = false;
   men = [new Man(), new Man()];
   const duel = new Duel(scene, men);
+  lasting = new Set(scene.children.list);
   world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, () => {
     steps++;
     duel.step();
@@ -104,18 +107,18 @@ export async function open() {
 /** The weights of a network, as base64. */
 const brainOf = (sizes, text) => ({ sizes, weights: new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer) });
 
-/** One duel. Both sides are `{ brain, calm }` or `{ skill, noun }`. Whoever is in `learns` gets notes about what was good and bad. */
+/** One duel. Both sides are `{ brain, loose }` or `{ skill, noun }`. Whoever is in `learns` gets notes about what was good and bad. */
 function fight(sides, { learns = [], seconds = 30, health = [6, 6], anywhere = true } = {}) {
   const notes = [[], []];
   const { room } = level;
   const gap = anywhere ? between(60, 600) : 480;
   const middle = anywhere ? between(room.left + 30 + gap / 2, room.right - 30 - gap / 2) : (room.left + room.right) / 2;
   const way = Math.random() < 0.5 ? 1 : -1;
-  sides.forEach(({ brain, calm = 1, skill, noun = 'sword' }, i) => {
+  sides.forEach(({ brain, loose = 1, skill, noun = 'sword' }, i) => {
     const head = skill ? player : heads[i];
     if (skill) head.start(skill);
     else {
-      Object.assign(head, { brain, calm, memory: [], steps: Math.floor(Math.random() * 4) });
+      Object.assign(head, { brain, loose, memory: [], steps: Math.floor(Math.random() * 4) });
       head.down.clear();
       head.onDecide = learns.includes(i) ? (senses, choices) => notes[i].push({ senses, choices, good: 0 }) : undefined;
     }
@@ -152,7 +155,10 @@ function fight(sides, { learns = [], seconds = 30, health = [6, 6], anywhere = t
     const far = Math.abs(men[0].x - men[1].x);
     if ((steps - start) % 4 === 0 && far > 140) for (const i of [0, 1]) good(i, GOOD.away * Math.min(1, (far - 140) / 300));
   }
-  const winner = men[0].alive === men[1].alive ? -1 : men[0].alive ? 0 : 1;
+  const alive = men.map((man) => man.alive);
+  for (const man of men) man.placeAt(500, room.floor);
+  for (const thing of scene.children.list.filter((one) => !lasting.has(one))) thing.destroy();
+  const winner = alive[0] === alive[1] ? -1 : alive[0] ? 0 : 1;
   if (winner >= 0) {
     good(winner, GOOD.win);
     good(1 - winner, GOOD.lose);
@@ -171,7 +177,7 @@ export function practise({ sizes, now, old, count, shares }) {
     const health = Math.random() < 0.5 ? [6, 6] : [1, 1].map(() => 1 + Math.floor(Math.random() * 6));
     const dice = Math.random();
     let rival = { skill: oneOf(['beginner', 'average', 'average', 'good', 'good', 'good']) };
-    rival.noun = Math.random() < 0.15 ? 'sword' : oneOf(Math.random() < 0.5 ? CLOSE : FAR);
+    rival.noun = oneOf(Math.random() < 0.45 ? CLOSE : FAR);
     if (dice < shares.self) rival = { brain };
     else if (dice < shares.self + shares.old) rival = { brain: oneOf(others) };
     const self = rival.brain === brain;
@@ -180,7 +186,7 @@ export function practise({ sizes, now, old, count, shares }) {
       if (list.length) all.push(list);
       total += list.length;
     }
-    const result = (results[self ? 'himself' : (rival.skill ?? 'old')] ??= [0, 0, 0, 0, 0]);
+    const result = (results[self ? 'himself' : rival.skill ? `${rival.skill} ${CLOSE.includes(rival.noun) ? 'close' : 'far'}` : 'old'] ??= [0, 0, 0, 0, 0]);
     [1, +(winner === 0), +(winner === 1), seconds, parries[0]].forEach((value, i) => (result[i] += value));
   }
   const width = sizes[0] + 6;
@@ -199,15 +205,18 @@ export function practise({ sizes, now, old, count, shares }) {
   return { rows: btoa(text), results };
 }
 
+/** How much there is, to find out whether something piles up. */
+export const piles = () => ({ things: scene.children.list.length, bodies: world.bodies.size + world.staticBodies.size, textures: Object.keys(scene.textures.list).length, colliders: world.colliders.getActive().length, memory: Math.round(performance.memory.usedJSHeapSize / 1e6) });
+
 /** How often he wins, against every noun and skill. */
-export function measure({ sizes, now, calm, rounds }) {
+export function measure({ sizes, now, loose, rounds }) {
   const brain = brainOf(sizes, now);
   const table = {};
   for (const skill of ['beginner', 'average', 'good'])
     for (const noun of [...CLOSE, ...FAR]) {
       const sum = { wins: 0, losses: 0, seconds: 0, parries: 0, parried: 0, letters: 0 };
       for (let i = 0; i < rounds; i++) {
-        const { winner, time: seconds, parries, left } = fight([{ brain, calm }, { skill, noun }], { seconds: 60, anywhere: false });
+        const { winner, time: seconds, parries, left } = fight([{ brain, loose }, { skill, noun }], { seconds: 60, anywhere: false });
         sum.wins += +(winner === 0) / rounds;
         sum.losses += +(winner === 1) / rounds;
         sum.seconds += seconds / rounds;

@@ -13,7 +13,7 @@ const SKILLS = {
   good: { late: [13, 17], misses: 0.1, parries: 0.5, quick: 0.85, aim: 12, jumps: 1 },
 };
 
-const HABITS = ['rush', 'rush', 'poke', 'poke', 'wait', 'jumpy', 'spam', 'guard'];
+const HABITS = ['rush', 'rush', 'poke', 'poke', 'wait', 'jumpy', 'spam', 'guard', 'stand', 'flee'];
 
 /** How near and how far they like to be with something that flies. */
 const DISTANCE = { bow: [150, 420], bomb: [120, 230], slingshot: [60, 150], pencil: [70, 170], boomerang: [80, 200], yoyo: [80, 200] };
@@ -154,7 +154,7 @@ export class MadeUpPlayer {
     if (this.step >= this.planEnds) {
       let time = between(8, 22);
       this.run = side;
-      if (his.helpless > 0 || his.health <= 1) this.run = side;
+      if ((his.helpless > 0 || his.health <= 1) && habit !== 'stand') this.run = side;
       else if (habit === 'wait' || habit === 'guard') {
         const dice = Math.random();
         this.run = far > reach + 70 ? side : far < reach + 10 ? (dice < 0.5 ? -side : 0) : dice < 0.35 ? side : 0;
@@ -163,8 +163,14 @@ export class MadeUpPlayer {
         time = between(6, 16);
       } else if (habit === 'jumpy') {
         if (far < 220 && chance(0.5 * this.jumps)) this.jump(my, between(12, 26));
+      } else if (habit === 'stand') this.run = 0;
+      else if (habit === 'flee') {
+        // Away from him, and over him when there is a wall.
+        const space = side > 0 ? my.x - this.room.left : this.room.right - my.x;
+        this.run = space > 60 && far < 260 ? -side : far < 260 ? side : 0;
+        if (far < 200 && chance(0.5 * this.jumps)) this.jump(my, 26);
       } else if (far <= reach - 14) this.run = chance(0.3) ? -side : 0;
-      if (my.safe > 0.2 && chance(0.5)) this.run = side;
+      if (my.safe > 0.2 && habit !== 'stand' && habit !== 'flee' && chance(0.5)) this.run = side;
       if (dy < -70 && far < 130 && my.grounded && chance(0.6 * this.jumps)) this.jump(my, 26);
       if (dy > 70 && my.grounded && chance(0.5)) {
         down.add('down').add('jump');

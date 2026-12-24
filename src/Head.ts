@@ -53,10 +53,10 @@ export class Head implements Controls {
   /** Runs with every decision. The training listens here. */
   onDecide?: (senses: Float32Array, choices: number[]) => void;
 
-  /** `calm` = 1 plays like it has learned. Lower numbers do more often what seems best. */
+  /** `loose`: see `DUEL` in config.ts. */
   constructor(
+    public loose = 1,
     public brain: Brain = BRAIN,
-    public calm = 1,
   ) {}
 
   use(press: (what: Press) => void): void {
@@ -152,7 +152,7 @@ export class Head implements Controls {
     return CHOICES.map((count) => {
       const options = values.subarray(first, (first += count));
       const most = Math.max(...options);
-      const shares = Array.from(options, (value) => Math.exp((value - most) / this.calm));
+      const shares = Array.from(options, (value) => Math.exp((value - most) / this.loose));
       let dice = Math.random() * shares.reduce((sum, share) => sum + share, 0);
       const pick = shares.findIndex((share) => (dice -= share) < 0);
       return pick < 0 ? count - 1 : pick;

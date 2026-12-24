@@ -173,7 +173,7 @@ def train(minutes, head, judge):
             flat(head).tofile(older[-1])
         for i, gym in enumerate(gyms):
             old = random.choices(older[-15:], k=3) + random.choices(older, k=3)
-            gym.ask(what="practise", now=str(now), old=[str(file) for file in old], out=str(WORK / f"rows{i}.bin"), count=DECISIONS, shares={"self": 0.25, "old": 0.15})
+            gym.ask(what="practise", now=str(now), old=[str(file) for file in old], out=str(WORK / f"rows{i}.bin"), count=DECISIONS, shares={"self": 0.2, "old": 0.1})
         parts = []
         for i, gym in enumerate(gyms):
             for name, values in gym.answer().items():
@@ -235,7 +235,7 @@ def learn(head, judge, improve_head, improve_judge, senses, choices, better, wor
             break
 
 
-def check(head, calm, rounds):
+def check(head, loose, rounds):
     """Every browser plays all pairs, so together they are `BROWSERS * rounds` duels for each number."""
     WORK.mkdir(exist_ok=True)
     now = WORK / "check.bin"
@@ -243,7 +243,7 @@ def check(head, calm, rounds):
     gyms = [Gym() for _ in range(BROWSERS)]
     for gym in gyms:
         gym.ready()
-        gym.ask(what="measure", now=str(now), calm=calm, rounds=rounds)
+        gym.ask(what="measure", now=str(now), loose=loose, rounds=rounds)
     tables = [gym.answer() for gym in gyms]
     for gym in gyms:
         gym.close()
@@ -261,11 +261,11 @@ if __name__ == "__main__":
     options.add_argument("minutes", type=float, nargs="?", default=35)
     options.add_argument("--new", action="store_true")
     options.add_argument("--check", action="store_true")
-    options.add_argument("--calm", type=float, default=1)
+    options.add_argument("--loose", type=float, default=1)
     options.add_argument("--rounds", type=int, default=15)
     given = options.parse_args()
     if given.check:
-        check(shaped(read_brain(), SIZES), given.calm, given.rounds)
+        check(shaped(read_brain(), SIZES), given.loose, given.rounds)
     else:
         known = WORK / "judge.bin"
         judge = fresh(JUDGE, 1) if given.new or not known.exists() else shaped(np.fromfile(known, np.float32), JUDGE)

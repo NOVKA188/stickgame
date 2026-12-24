@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { DUEL, RES } from './config';
-import { Head } from './Head';
+import type { Head } from './Head';
 import { Player } from './Player';
 import { HEAD } from './stickman';
 import { drawnTexture } from './ui';
@@ -9,7 +9,7 @@ import { WordBook } from './words';
 /** As many letters as his own health word has. */
 const NAME = 'fencer';
 
-/** A stick man with a sword who moves himself. He can do exactly what the player can do, and has learned to fight by himself (see Head.ts). */
+/** A stick man with a sword who moves himself. He lunges with every swing, and has learned to fight by himself (see Head.ts). */
 export class Fencer extends Player {
   private mask: Phaser.GameObjects.Image;
   protected warns = DUEL.warns;
@@ -18,7 +18,7 @@ export class Fencer extends Player {
     scene: Phaser.Scene,
     x: number,
     feetY: number,
-    private head = new Head(),
+    private head: Head,
   ) {
     super(scene, x, feetY, head, new WordBook(['sword']));
     this.mask = scene.add.image(0, 0, maskTexture(scene)).setScale(1 / RES);

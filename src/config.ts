@@ -109,8 +109,18 @@ export const DUEL = {
   same: 0.035,
   /** So long the fencer draws back before he swings, for everyone to see. */
   warns: 0.22,
+  /** Then he lunges forward with the cut, so fast and for so long. */
+  lunge: 620,
+  lungeTime: 0.15,
+  /** After a lunge he needs this long before the next one. This is the moment to hit him. */
+  rests: 0.45,
   /** Standing in the same spot pushes them apart, this much faster with every step. */
   apart: 45,
+  /**
+   * How precisely the fencer fights: 1 is his best, and the higher it is, the more often he does something else than what he learned.
+   * Every round he loses makes him better by `step`, and every round he wins makes him take it easier.
+   */
+  loose: { first: 3, best: 1, worst: 5, step: 1.25 },
   /** The next round begins this many milliseconds after the last letter is gone. */
   pause: 1500,
 };

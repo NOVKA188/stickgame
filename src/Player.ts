@@ -151,7 +151,7 @@ export class Player extends Actor {
   private combo = 0;
   /** Seconds since this attack began, and since the last one was over. */
   private swung = 0;
-  /** So many seconds he draws his noun back before every swing. */
+  /** So many seconds he draws his noun back before every swing. Then he lunges forward with it. */
   protected warns = 0;
   private sinceSwing = 9;
   /** This swing did not come right after another one, so it can parry. */
@@ -432,7 +432,7 @@ export class Player extends Actor {
   }
 
   /** Everything of his that is flying around. */
-  get thrownThings(): readonly Pt[] {
+  get thrownThings(): readonly (Pt & { strike?: Strike })[] {
     return this.thrown ? [...this.flying, this.thrown] : this.flying;
   }
 
@@ -563,6 +563,9 @@ export class Player extends Actor {
     const byHand = swing === rival.strike?.swing;
     const behind = sneaky && this.facing === (this.x < fromX ? -1 : 1);
     const from = byHand ? rival.middle : { x: fromX, y: (top + bottom) / 2 };
+    if (this.warns > 0 && this.swinging > 0 && this.facing === (from.x < this.x ? -1 : 1) && rival.thrownThings.some((thing) => thing.strike?.swing === swing)) {
+      return this.knockAway(strike, from);
+    }
     // Only an answer is a parry: his own swing has to be the later one.
     const answers = !byHand || rival.swingAge >= this.swingAge;
     const result = this.takeHit(from, Math.min(DUEL.letters, behind ? damage * BACKSTAB : damage), answers);
@@ -574,6 +577,14 @@ export class Player extends Actor {
     }
     if (result === 'parried' && byHand) rival.stumble(this.x, DUEL.stagger);
     return result;
+  }
+
+  /** What flies at a drawn sword from the front does not get past it. */
+  private knockAway(strike: Strike, from: Pt): 'blocked' {
+    strike.landed?.();
+    sound.play('knock');
+    spark(this.scene, this.x + this.facing * 26, from.y, 0.8);
+    return 'blocked';
   }
 
   /** He is thrown back, away from this spot, and cannot do anything for a moment. When that takes longer he sees stars. */
@@ -720,6 +731,7 @@ export class Player extends Actor {
     const direction = this.direction();
     this.spin(dt);
     if (!this.vanish(dt, direction) && !this.slide(dt, direction)) this.run(dt, this.parrying > 0 && this.grounded ? 0 : direction);
+    if (this.warns > 0 && this.swinging > 0 && this.swung >= 0 && this.swung < DUEL.lungeTime && this.strikeAim === 'side') body.setVelocityX(this.facing * DUEL.lunge);
 
     if (this.buffer > 0 && this.inControl() && !(this.erased && !this.ghost)) {
       if (this.swimming) this.swimUp();
@@ -1477,6 +1489,7 @@ export class Player extends Actor {
     const noun = this.noun();
     if (!noun || !this.inHand || this.swinging > 0 || this.low || this.erased || this.spinning > 0 || !this.inControl()) return;
     if (this.parrying > 0 || this.parryRest > 0 || this.reloading) return;
+    if (this.warns > 0 && this.sinceSwing < DUEL.rests) return;
     this.strikeBuffer = 0;
     this.swingTime = NOUNS[noun].time * this.haste;
     this.swinging = this.swingTime + this.warns;

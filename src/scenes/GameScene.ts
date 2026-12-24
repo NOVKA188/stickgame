@@ -11,6 +11,7 @@ import { Duel } from '../Duel';
 import { crossOut, dust, scraps, snapWord, spark } from '../effects';
 import { Fencer } from '../Fencer';
 import { BELOW, Fight } from '../Fight';
+import { Head } from '../Head';
 import { cellAt, gridOf, letterAt, level, placesOf, ROWS, WORLD_H } from '../level';
 import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
 import { isBoss, MOBS, type MobKind } from '../mobs';
@@ -103,7 +104,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     forgetStances(this, [...words.foundOf('noun').map(({ id }) => id as NounId), ...(level.duel ? (['sword'] as const) : [])]);
     this.player = new Player(this, this.respawn.x, this.respawn.y);
     this.player.facing = this.player.heading = from;
-    this.fencer = level.duel ? new Fencer(this, level.room.left + level.room.right - this.respawn.x, this.respawn.y) : undefined;
+    this.fencer = level.duel ? new Fencer(this, level.room.left + level.room.right - this.respawn.x, this.respawn.y, new Head(this.registry.get('loose') ?? DUEL.loose.first)) : undefined;
     this.shots = [];
     this.mobs = MOBS.filter(({ id }) => from > 0 || !isBoss(id)).flatMap((kind) => {
       if (isBoss(kind.id)) {
@@ -187,6 +188,9 @@ export class GameScene extends Phaser.Scene implements Arena {
   /** One of them is crossed out. A moment later the next round begins. */
   private endDuel(loser: Player): void {
     this.over = true;
+    const { first, best, worst, step } = DUEL.loose;
+    const before: number = this.registry.get('loose') ?? first;
+    this.registry.set('loose', Phaser.Math.Clamp(loser === this.fencer ? before / step : before * step, best, worst));
     this.freeze(160);
     sound.play('kill');
     this.time.delayedCall(420, () => crossOut(this, loser.x, loser.y - 16, 90, 50));

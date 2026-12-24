@@ -89,12 +89,13 @@ If you press R, you start this level again. If you lose, it is the very first pa
 
 ### Duels
 
-Choose Duel in the main menu, then a noun he has had before (the sword is always there), and fight the **fencer**: another stick man, with a mask and a sword. He follows the same rules as you, and his name is his health. Heavy nouns take two letters at once.
+Choose Duel in the main menu, then a noun he has had before (the sword is always there), and fight the **fencer**: another stick man, with a mask and a sword. He moves, hits and parries like you, and his name is his health. Heavy nouns take two letters at once.
 
-- He draws his sword back before he swings. Swing in the last moment before it lands, or use the right mouse button, and he is parried and sees stars.
-- He parries too, so do not just keep swinging.
+- He draws his sword back, for everyone to see, and then lunges forward with it. Swing in the last moment before it lands, or use the right mouse button, and he is parried and sees stars. Or jump over him.
+- After a lunge he needs a moment before the next one. That is when you can hit him.
+- While his sword moves, it knocks away what flies at him from the front. Shoot in between, or from above.
 - Two swings that begin in the same moment clash. Both are thrown back, and nobody is hurt.
-- After a round the next one begins. R starts it again, and Esc goes back to the menu.
+- After a round the next one begins. When he loses he fights more precisely in the next one, and when he wins he takes it easier. R starts a round again, and Esc goes back to the menu.
 
 A duel changes nothing about the words he carries or the level he is in.
 
