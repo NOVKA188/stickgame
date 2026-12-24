@@ -35,12 +35,13 @@ console.log('ready');
 
 const weights = (file) => readFileSync(file).toString('base64');
 for await (const line of createInterface({ input: process.stdin })) {
-  const { what, now, old = [], out, ...rest } = JSON.parse(line);
-  const { rows, results, ...table } = await page.evaluate(({ what, ...request }) => window.gym[what](request), { what, now: weights(now), old: old.map(weights), ...rest });
+  const { what, now, old = [], hunters = [], ghosts = [], out, ...rest } = JSON.parse(line);
+  const { rows, hunted, results, ...table } = await page.evaluate(({ what, ...request }) => window.gym[what](request), { what, now: now && weights(now), old: old.map(weights), hunters: hunters.map(weights), ghosts: ghosts.map(weights), ...rest });
   if (rows) writeFileSync(out, Buffer.from(rows, 'base64'));
+  if (hunted !== undefined) writeFileSync(`${out}.hunted`, Buffer.from(hunted, 'base64'));
   console.log(JSON.stringify(results ?? table));
   // The browser never forgets the long texts it has sent, so now and then it gets a new page.
-  if (++answers % 40 === 0) {
+  if (++answers % 12 === 0) {
     await page.close();
     page = await openPage();
   }

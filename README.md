@@ -93,11 +93,13 @@ If you press R, you start this level again. If you lose, it is the very first pa
 
 Choose Duel in the main menu, then a noun he has had before (the sword is always there), and fight the **fencer**: another stick man, with a mask and a sword. He moves, hits and parries like you, and his name is his health. Heavy nouns take two letters at once.
 
-- He draws his sword back, for everyone to see, and then lunges forward with it. Swing in the last moment before it lands, or use the right mouse button, and he is parried and sees stars. Or jump over him.
+- He draws his sword back, for everyone to see, and then lunges forward with it. But he can also hold it there for a moment, or put it down again to lure out a parry. Right next to you he strikes sooner, and without the lunge. Swing in the last moment before it lands, or use the right mouse button, and he is parried and sees stars. Or jump over him.
 - After a lunge he needs a moment before the next one. That is when you can hit him.
-- While his sword moves, it knocks away what flies at him from the front. Shoot in between, or from above.
+- While his sword moves, it knocks away what flies at him from the front, and pencil lines too. Shoot in between, or from above.
 - Two swings that begin in the same moment clash. Both are thrown back, and nobody is hurt.
-- After a round the next one begins. When he loses he fights more precisely in the next one, and when he wins he takes it easier. R starts a round again, and Esc goes back to the menu.
+- After a round the next one begins. He always fights as well as he can. Every round he loses makes him more furious: he draws back for a shorter time and is ready again sooner. A round he wins calms him down a little. He also remembers how you usually answer his attacks, even after the page was closed. R starts a round again, and Esc goes back to the menu.
+
+**Every duel is recorded.** *Recorded duels* on the Duel page shows the list, the newest first: when it was, the noun, who won, how long it took and the letters both had left. Click on one to watch it again, Esc goes back. The recordings stay in the browser they were played in, because the website has no server. *save all* puts them into one file, and with that file the fencer can [practise](training/README.md#learn-from-real-duels) on somebody who fights like you.
 
 A duel changes nothing about the words he carries or the level he is in.
 
@@ -128,6 +130,8 @@ Open the address it prints. The page reloads by itself when you save a file. Add
 | `src/bosses.ts`, `src/Boss.ts`, `src/Scissors.ts`, `src/Metronome.ts` | The bosses and their attacks. How they are drawn is in the files with `Art` in their name |
 | `src/Fight.ts`, `src/Door.ts` | The room of a boss: doors, camera, start and end of the fight |
 | `src/Duel.ts`, `src/Fencer.ts` | Two stick men against each other, and the one with the mask |
+| `src/film.ts`, `src/films.ts` | Records duels and shows them again, and where they are kept |
+| `src/grudge.ts` | What the fencer remembers of the duels before |
 | `src/Head.ts`, `src/brain.ts`, `training/` | How the fencer decides, what he has learned, and how he learned it |
 | `src/Shot.ts`, `src/face.ts` | Everything enemies shoot, and the eyes they have |
 | `src/words.ts` | Every word in the game, how often a verb can be used, and which words he carries and has equipped |

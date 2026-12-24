@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { DUEL, RES } from './config';
-import type { Head } from './Head';
+import type { Controls } from './controls';
 import { Player } from './Player';
 import { HEAD } from './stickman';
 import { drawnTexture } from './ui';
@@ -12,22 +12,19 @@ const NAME = 'fencer';
 /** A stick man with a sword who moves himself. He lunges with every swing, and has learned to fight by himself (see Head.ts). */
 export class Fencer extends Player {
   private mask: Phaser.GameObjects.Image;
-  protected warns = DUEL.warns;
 
   constructor(
     scene: Phaser.Scene,
     x: number,
     feetY: number,
-    private head: Head,
+    controls: Controls,
+    fury: number,
   ) {
-    super(scene, x, feetY, head, new WordBook(['sword']));
+    super(scene, x, feetY, controls, new WordBook(['sword']));
+    this.warns = furious(DUEL.warns, fury);
+    this.rests = furious(DUEL.rests, fury);
     this.mask = scene.add.image(0, 0, maskTexture(scene)).setScale(1 / RES);
     this.view.addAt(this.mask, this.view.getIndex(this.figure) + 1);
-  }
-
-  protected step(dt: number): void {
-    this.head.think(this);
-    super.step(dt);
   }
 
   /** His name is his health, at the bottom of the screen. */
@@ -41,6 +38,9 @@ export class Fencer extends Player {
     this.mask.setPosition(x, y).setAngle(angle);
   }
 }
+
+/** One of his times, when he is this furious. */
+export const furious = ([calm, wild]: number[], fury: number): number => calm + (wild - calm) * fury;
 
 /** The mesh in front of his face. */
 function maskTexture(scene: Phaser.Scene): string {

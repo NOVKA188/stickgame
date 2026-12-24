@@ -6,11 +6,15 @@ import { InkSurface, Wind } from '../air';
 import { Box } from '../Box';
 import { ADJECTIVES, DUEL, RES, TILE, VIEW_H, VIEW_W, WORN } from '../config';
 import { Crack } from '../Crack';
+import { Hands, type Controls } from '../controls';
 import { cursor } from '../cursor';
 import { Duel } from '../Duel';
 import { crossOut, dust, scraps, snapWord, spark } from '../effects';
 import { Fencer } from '../Fencer';
 import { BELOW, Fight } from '../Fight';
+import { FILM_KIND, Projector, Recorder, type Film } from '../film';
+import { films } from '../films';
+import { grudge } from '../grudge';
 import { Head } from '../Head';
 import { cellAt, gridOf, letterAt, level, placesOf, ROWS, WORLD_H } from '../level';
 import { MOB_CLASSES, type Arena, type Mob } from '../Mob';
@@ -28,6 +32,8 @@ import { SMALL, words, WORDS, type Word } from '../words';
 
 /** How far the camera looks ahead of him in the direction he faces. */
 const LOOK_AHEAD = 70;
+/** After so many steps the film of a duel is saved, so not much is lost if the page is closed. */
+const SAVES_EVERY = 120;
 /** Paper white, for fading out and in. */
 const WHITE = [251, 247, 236] as const;
 
@@ -52,6 +58,12 @@ export class GameScene extends Phaser.Scene implements Arena {
   private fight?: Fight;
   /** The other stick man, in a duel. */
   private fencer?: Fencer;
+  private head?: Head;
+  /** Films the duel, and when it began. */
+  private recorder?: Recorder;
+  private filmed = { id: 0, noun: 'sword' as NounId };
+  /** Shows the film of a duel. */
+  private projector?: Projector;
   /** Milliseconds that time still stands still. */
   private frozen = 0;
   private over = false;
@@ -73,8 +85,11 @@ export class GameScene extends Phaser.Scene implements Arena {
     super('game');
   }
 
-  /** `from` is -1 when he comes back from the next level: then he starts at the end of this one, and its boss is gone. */
-  create({ from = 1 }: { from?: number }): void {
+  /**
+   * `from` is -1 when he comes back from the next level: then he starts at the end of this one, and its boss is gone.
+   * `film` is a duel that he only watches.
+   */
+  create({ from = 1, film }: { from?: number; film?: Film }): void {
     const { respawns, arena } = level;
     this.respawn = respawns[from < 0 ? respawns.length - 1 : 0];
     this.lookAhead = LOOK_AHEAD * from;
@@ -102,9 +117,17 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.physics.world.setBounds(0, 0, level.width, WORLD_H, true, true, false, false);
 
     forgetStances(this, [...words.foundOf('noun').map(({ id }) => id as NounId), ...(level.duel ? (['sword'] as const) : [])]);
-    this.player = new Player(this, this.respawn.x, this.respawn.y);
+    const projector = film && new Projector(film.data, film.info);
+    this.projector = projector;
+    const { fury } = film?.info ?? grudge;
+    const head = level.duel && !film ? new Head(fury) : undefined;
+    if (head) head.habits = [...grudge.habits];
+    this.head = head;
+    this.recorder = head && new Recorder(new Hands(this), head);
+    const controls: Controls[] | undefined = projector?.tapes ?? this.recorder?.listeners;
+    this.player = new Player(this, this.respawn.x, this.respawn.y, controls?.[0]);
     this.player.facing = this.player.heading = from;
-    this.fencer = level.duel ? new Fencer(this, level.room.left + level.room.right - this.respawn.x, this.respawn.y, new Head(this.registry.get('loose') ?? DUEL.loose.first)) : undefined;
+    this.fencer = controls && new Fencer(this, level.room.left + level.room.right - this.respawn.x, this.respawn.y, controls[1], fury);
     this.shots = [];
     this.mobs = MOBS.filter(({ id }) => from > 0 || !isBoss(id)).flatMap((kind) => {
       if (isBoss(kind.id)) {
@@ -153,7 +176,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     keyboard.on('keydown-B', this.openWords, this);
     keyboard.on('keydown-ESC', this.openMenu, this);
     // The mouse stays in the game until Esc. If the browser did not take it when he pressed Play, a click does it.
-    const takeCursor = () => cursor.lock();
+    const takeCursor = () => !film && cursor.lock();
     this.input.on(Phaser.Input.Events.POINTER_DOWN, takeCursor);
     this.input.on(Phaser.Input.Events.POINTER_DOWN_OUTSIDE, takeCursor);
     cursor.on('escape', this.openMenu, this);
@@ -167,12 +190,12 @@ export class GameScene extends Phaser.Scene implements Arena {
     if (this.over && level.index > 0 && !level.duel) return this.backToStart(true);
     cursor.free();
     this.scene.pause();
-    this.scene.launch('menu', { overGame: true });
+    this.scene.launch('menu', { overGame: true, page: this.projector ? 'films' : 'contents' });
   }
 
   /** The words menu. It also opens when he goes to another window, so nothing happens to him. */
   private openWords(): void {
-    if (!this.scene.isActive() || this.over) return;
+    if (!this.scene.isActive() || this.over || this.projector) return;
     this.scene.pause();
     this.scene.launch('equip');
   }
@@ -182,19 +205,49 @@ export class GameScene extends Phaser.Scene implements Arena {
     const duel = new Duel(this, [this.player, fencer]);
     fencer.facing = -1;
     fencer.heal();
-    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, () => duel.step());
+    const { recorder, projector } = this;
+    const men = [this.player, fencer];
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, () => {
+      const goesOn = men.every(({ alive }) => alive);
+      duel.step();
+      if (!goesOn) return;
+      projector?.step(men);
+      recorder?.step(men);
+      if (recorder && recorder.steps % SAVES_EVERY === 0) this.saveFilm();
+    });
+    if (!recorder) return;
+    // Whatever happens, what he has fought so far is not lost.
+    this.filmed = { id: Date.now(), noun: words.inSlot('noun')?.id as NounId };
+    films.keep();
+    const save = () => this.saveFilm();
+    window.addEventListener('pagehide', save);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('pagehide', save);
+      save();
+    });
+  }
+
+  /** Every duel is filmed, and kept in the browser. */
+  private saveFilm(): void {
+    const { recorder, player, fencer } = this;
+    // Less than a second is not a duel.
+    if (!recorder || !fencer || recorder.steps < 60) return;
+    const result = !fencer.alive ? 'won' : !player.alive ? 'lost' : 'quit';
+    const { steps, data } = recorder;
+    void films.save({ ...this.filmed, kind: FILM_KIND, fury: grudge.fury, result, steps, letters: [Math.max(0, player.health), Math.max(0, fencer.health)] }, data);
   }
 
   /** One of them is crossed out. A moment later the next round begins. */
   private endDuel(loser: Player): void {
     this.over = true;
-    const { first, best, worst, step } = DUEL.loose;
-    const before: number = this.registry.get('loose') ?? first;
-    this.registry.set('loose', Phaser.Math.Clamp(loser === this.fencer ? before / step : before * step, best, worst));
+    this.saveFilm();
+    this.recorder = undefined;
+    if (this.head) grudge.add(loser !== this.fencer, this.head.habits);
     this.freeze(160);
     sound.play('kill');
     this.time.delayedCall(420, () => crossOut(this, loser.x, loser.y - 16, 90, 50));
     this.time.delayedCall(DUEL.pause, () => {
+      if (this.projector) return this.openMenu();
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.restart());
       this.cameras.main.fadeOut(300, ...WHITE);
     });
@@ -228,6 +281,11 @@ export class GameScene extends Phaser.Scene implements Arena {
     if (y > WORLD_H + 3 * TILE && player.alive) this.fellOff();
     const loser = fencer && [player, fencer].find(({ alive }) => !alive);
     if (loser && !this.over) this.endDuel(loser);
+    // The film of a duel that was not finished ends like that.
+    if (this.projector?.over && !this.over) {
+      this.over = true;
+      this.time.delayedCall(500, () => this.openMenu());
+    }
     if (!player.alive && !this.over) this.lose();
     if (player.alive && !this.leaving) this.turnPage();
 
@@ -417,7 +475,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   private restart(): void {
     if (this.leaving) return;
     if (level.duel) {
-      this.scene.restart({});
+      this.scene.restart(this.projector ? { film: { info: this.projector.info, data: this.projector.data } } : {});
       return;
     }
     if (this.over && level.index > 0) return this.backToStart();

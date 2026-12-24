@@ -61,6 +61,13 @@ export abstract class Actor {
     this.view.setPosition(x, feetY);
   }
 
+  /** Moves it a little without stopping it, and the drawing follows smoothly. */
+  nudgeTo(x: number, feetY: number): void {
+    const { body } = this;
+    body.position.set(x - this.bodyW / 2, feetY - body.height);
+    this.now.set(x, feetY);
+  }
+
   /** Whether a ruler with its top here should hold it up: only when it comes from above. */
   landsOnRuler(tileTop: number): boolean {
     return this.body.prev.y + this.body.height <= tileTop + 1;

@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
 import { cursor } from './cursor';
 import type { Pt } from './pencil';
+import type { Player } from './Player';
 
 /** Held down for as long as he wants something. */
 export type Key = 'left' | 'right' | 'up' | 'down' | 'jump' | 'verb';
-/** Pressed once. */
-export type Press = 'jump' | 'verb' | 'noun' | 'parry';
+/** Pressed once. Only the fencer can do a `feint`. */
+export type Press = 'jump' | 'verb' | 'noun' | 'parry' | 'feint';
 
 /** Who moves a stick man: somebody with a keyboard and a mouse, or one that thinks for himself. */
 export interface Controls {
@@ -16,6 +17,8 @@ export interface Controls {
   readonly target: Pt;
   /** From now on every press goes to `press`, and the number of a noun he wants to `pick`. */
   use(press: (what: Press) => void, pick: (number: number) => void): void;
+  /** Runs before every step of his. */
+  think?(me: Player): void;
 }
 
 /** The keyboard and the mouse. */

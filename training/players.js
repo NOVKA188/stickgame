@@ -11,9 +11,10 @@ const SKILLS = {
   beginner: { late: [20, 27], misses: 0.5, parries: 0.15, quick: 0.35, aim: 34, jumps: 0.5 },
   average: { late: [16, 21], misses: 0.28, parries: 0.35, quick: 0.6, aim: 22, jumps: 0.8 },
   good: { late: [13, 17], misses: 0.1, parries: 0.5, quick: 0.85, aim: 12, jumps: 1 },
+  expert: { late: [11, 14], misses: 0.03, parries: 0.55, quick: 1, aim: 7, jumps: 1 },
 };
 
-const HABITS = ['rush', 'rush', 'poke', 'poke', 'wait', 'jumpy', 'spam', 'guard', 'stand', 'flee'];
+const HABITS = ['rush', 'rush', 'poke', 'poke', 'bait', 'bait', 'wait', 'jumpy', 'spam', 'guard', 'stand', 'flee'];
 
 /** How near and how far they like to be with something that flies. */
 const DISTANCE = { bow: [150, 420], bomb: [120, 230], slingshot: [60, 150], pencil: [70, 170], boomerang: [80, 200], yoyo: [80, 200] };
@@ -36,9 +37,10 @@ export class MadeUpPlayer {
     return this.down.has(key);
   }
 
-  start(skill) {
+  /** `again`: another round, and still the same person. */
+  start(skill, again = false) {
     Object.assign(this, SKILLS[skill], {
-      habit: oneOf(HABITS),
+      habit: again ? this.habit : oneOf(HABITS),
       delay: Math.round(between(...SKILLS[skill].late)),
       memory: [],
       step: 0,
@@ -47,6 +49,9 @@ export class MadeUpPlayer {
       jumpHeld: 0,
       wait: 0,
       sawSwing: false,
+      drawn: 0,
+      // How much longer than usual they have seen him draw back.
+      expects: again ? this.expects : 0,
       answer: undefined,
       error: { x: 0, y: 0 },
       misjudges: between(-12, 14),
@@ -57,7 +62,7 @@ export class MadeUpPlayer {
 
   think(me) {
     const [thing] = me.rival.thrownThings;
-    this.memory.push({ ...me.rival.look, thing: thing && { x: thing.x, y: thing.y } });
+    this.memory.push({ ...me.rival.look, drawsBack: me.rival.drawsBack, thing: thing && { x: thing.x, y: thing.y } });
     if (this.memory.length > this.delay + 1) this.memory.shift();
     this.step++;
     this.wait--;
@@ -93,10 +98,16 @@ export class MadeUpPlayer {
       const kind = dice < this.parries ? 'parry' : dice < this.parries + 0.3 ? 'swing' : dice < this.parries + 0.6 ? 'back' : 'jump';
       // A parry has to come right before the hit.
       const early = { parry: 5, swing: 3 }[kind];
-      const wait = early ? Math.max(0, his.toCut * 60 - this.delay - early + (bell() * 2.2) / this.quick) : 0;
+      const wait = early ? Math.max(0, his.toCut * 60 + this.expects * between(0, 1.6) - this.delay - early + (bell() * 2.2) / this.quick) : 0;
       this.answer = { kind, at: this.step + Math.round(wait + Math.random() * 2) };
     }
     this.sawSwing = swings;
+    // They get used to how long he holds his sword back.
+    if (his.drawsBack) this.drawn++;
+    else if (this.drawn > 0) {
+      if (his.swing > 0) this.expects += (Math.max(0, this.drawn - 12) - this.expects) * 0.35;
+      this.drawn = 0;
+    }
     // Sometimes they just guess that something comes.
     const near = far < his.reach + 25 && Math.abs(his.y - my.y) < 70 && his.helpless <= 0;
     if (!this.answer && near && chance((this.habit === 'guard' ? 0.06 : 0.012) * this.quick)) this.answer = { kind: 'parry', at: this.step };
@@ -161,6 +172,10 @@ export class MadeUpPlayer {
       } else if (habit === 'poke') {
         this.run = far > reach - 4 && this.wait <= 6 ? side : -side;
         time = between(6, 16);
+      } else if (habit === 'bait') {
+        // Just outside of his lunge, and in right after it.
+        this.run = far < 205 && his.sinceSwing < 0.3 && his.swing <= 0 ? side : far > 215 ? side : far < 165 ? -side : oneOf([0, side, -side]);
+        time = between(4, 11);
       } else if (habit === 'jumpy') {
         if (far < 220 && chance(0.5 * this.jumps)) this.jump(my, between(12, 26));
       } else if (habit === 'stand') this.run = 0;
@@ -190,7 +205,7 @@ export class MadeUpPlayer {
         : far < reach && dy > -110 && dy < 40 && (my.noun === 'scythe' || my.facing === side);
     if (!lands || this.wait > 0 || my.swing > 0) return;
     const opening = his.helpless > 0 || his.guardRest > 0.3 || his.sinceSwing < 0.15;
-    const eager = { spam: 0.6, guard: opening ? 0.5 : 0.035, wait: opening ? 0.5 : 0.035 }[habit] ?? 0.14;
+    const eager = { spam: 0.6, guard: opening ? 0.5 : 0.035, wait: opening ? 0.5 : 0.035, bait: opening ? 0.7 : 0.05 }[habit] ?? 0.14;
     if (!chance(eager * this.quick + 0.02)) return;
     this.press('noun');
     this.wait = habit === 'spam' ? 2 : between(8, 30) / this.quick;

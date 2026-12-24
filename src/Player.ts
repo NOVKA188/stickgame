@@ -160,7 +160,15 @@ export class Player extends Actor {
   private swung = 0;
   /** So many seconds he draws his noun back before every swing. Then he lunges forward with it. */
   protected warns = 0;
+  /** So long he has to wait between two swings. */
+  protected rests = 0;
   private sinceSwing = 9;
+  /** So long he draws back for this swing. */
+  private windUp = 0;
+  /** His rival is too near for a lunge. */
+  private short = false;
+  /** How long he has been holding his noun drawn back. */
+  private heldBack = 0;
   /** This swing did not come right after another one, so it can parry. */
   private fresh = false;
   /** How far the dust and the cracks of this attack are: before the cut, in it, after it. */
@@ -307,6 +315,7 @@ export class Player extends Actor {
         if (what === 'verb') this.verbBuffer = MOVE.jumpBuffer;
         if (what === 'noun') this.strikeBuffer = MOVE.jumpBuffer;
         if (what === 'parry') this.parryBuffer = MOVE.jumpBuffer;
+        if (what === 'feint') this.feint();
       },
       (number) => {
         this.wanted = this.words.foundOf('noun')[number - 1] ?? this.wanted;
@@ -491,6 +500,20 @@ export class Player extends Actor {
     };
   }
 
+  get swingsNow(): boolean {
+    return this.swinging > 0;
+  }
+
+  /** The fencer, before he lunges. */
+  get drawsBack(): boolean {
+    return this.warns > 0 && this.swinging > 0 && this.swung < 0;
+  }
+
+  /** He could lunge now, and can also hold his sword back a bit longer. */
+  get waits(): boolean {
+    return this.drawsBack && !this.short && this.swung > -0.02 && this.heldBack < DUEL.holds;
+  }
+
   /** Everything of his that is flying around. */
   get thrownThings(): readonly (Pt & { strike?: Strike })[] {
     return this.thrown ? [...this.flying, this.thrown] : this.flying;
@@ -628,7 +651,14 @@ export class Player extends Actor {
 
   /** Seconds since he began to swing. */
   get swingAge(): number {
-    return this.swung + this.warns;
+    return this.swung + this.windUp + this.heldBack;
+  }
+
+  /** He only pretended to swing: the noun he has drawn back comes down again. */
+  private feint(): void {
+    if (!this.drawsBack || this.swingAge < DUEL.feintAfter) return;
+    this.swinging = 0;
+    this.sinceSwing = this.rests - DUEL.feintRest;
   }
 
   /** What his rival hits him with right now, if it has not reached him before. */
@@ -643,7 +673,7 @@ export class Player extends Actor {
     const byHand = swing === rival.strike?.swing;
     const behind = sneaky && this.facing === (this.x < fromX ? -1 : 1);
     const from = byHand ? rival.middle : { x: fromX, y: (top + bottom) / 2 };
-    if (this.warns > 0 && this.swinging > 0 && this.facing === (from.x < this.x ? -1 : 1) && rival.thrownThings.some((thing) => thing.strike?.swing === swing)) {
+    if (this.warns > 0 && this.swinging > 0 && this.facing === (from.x < this.x ? -1 : 1) && [...rival.thrownThings, ...rival.lines].some((thing) => thing.strike?.swing === swing)) {
       return this.knockAway(strike, from);
     }
     // Only an answer is a parry: his own swing has to be the later one.
@@ -659,7 +689,7 @@ export class Player extends Actor {
     return result;
   }
 
-  /** What flies at a drawn sword from the front does not get past it. */
+  /** What flies at a drawn sword from the front does not get past it, and neither does a line of the pencil. */
   private knockAway(strike: Strike, from: Pt): 'blocked' {
     strike.landed?.();
     sound.play('knock');
@@ -712,6 +742,13 @@ export class Player extends Actor {
   private holdCourse(way: number): void {
     this.lock = MOVE.wallJumpLock;
     this.lockWay = way;
+  }
+
+  /** For a film: he has so many letters now. */
+  setLetters(count: number): void {
+    if (this.health === count) return;
+    this.health = count;
+    this.showHealth();
   }
 
   /** His whole health word is written again. */
@@ -776,6 +813,7 @@ export class Player extends Actor {
   }
 
   protected step(dt: number): void {
+    this.controls.think?.(this);
     const { body } = this;
     const wasGrounded = this.grounded;
     this.grounded = body.blocked.down;
@@ -795,9 +833,12 @@ export class Player extends Actor {
     this.dropping -= dt;
     this.landing -= dt;
     if (this.swinging > 0 && this.swinging <= dt) this.endAttack();
-    this.swinging -= dt;
-    if (this.swinging > 0 && this.swung < 0 && this.swung + dt >= 0) this.soundSwing();
-    this.swung += dt;
+    if (this.waits && this.controls.holdsNoun) this.heldBack += dt;
+    else {
+      this.swinging -= dt;
+      if (this.swinging > 0 && this.swung < 0 && this.swung + dt >= 0) this.soundSwing();
+      this.swung += dt;
+    }
     this.sinceSwing = this.swinging > 0 ? 0 : this.sinceSwing + dt;
     this.twirling -= dt;
     this.shieldRest -= dt;
@@ -829,7 +870,7 @@ export class Player extends Actor {
     const direction = this.direction();
     this.spin(dt);
     if (!this.undo(dt) && !this.vanish(dt, direction) && !this.pull(dt) && !this.fold(dt, direction) && !this.slide(dt, direction)) this.run(dt, this.parrying > 0 && this.grounded ? 0 : direction);
-    if (this.warns > 0 && this.swinging > 0 && this.swung >= 0 && this.swung < DUEL.lungeTime && this.strikeAim === 'side') body.setVelocityX(this.facing * DUEL.lunge);
+    if (this.warns > 0 && this.swinging > 0 && !this.short && this.swung >= 0 && this.swung < DUEL.lungeTime && this.strikeAim === 'side') body.setVelocityX(this.facing * DUEL.lunge);
 
     if (this.buffer > 0 && this.inControl() && !(this.erased && !this.ghost)) {
       if (this.swimming) this.swimUp();
@@ -1884,15 +1925,18 @@ export class Player extends Actor {
       return;
     }
     if (this.parrying > 0 || this.parryRest > 0 || this.reloading) return;
-    if (this.warns > 0 && this.sinceSwing < DUEL.rests) return;
+    if (this.sinceSwing < this.rests) return;
     this.strikeBuffer = 0;
     this.swingTime = NOUNS[noun].time * this.haste;
-    this.swinging = this.swingTime + this.warns;
+    this.short = this.rival !== undefined && Math.abs(this.rival.x - this.x) < DUEL.near;
+    this.windUp = this.warns * (this.short ? DUEL.nearShare : 1);
+    this.swinging = this.swingTime + this.windUp;
     this.swing = newSwing();
     this.fresh = this.sinceSwing >= PARRY.freshAfter;
     // In a duel nobody swings while nothing can hurt him.
     if (this.rival) this.safe = 0;
-    this.swung = -this.warns;
+    this.swung = -this.windUp;
+    this.heldBack = 0;
     this.mark = 0;
     this.released = !this.aims;
     if (noun === 'slingshot') this.rest.slingshot = this.swingTime + BALL.rest * this.haste;
@@ -2217,7 +2261,7 @@ export class Player extends Actor {
     if (this.warns <= 0 || !noun || this.swinging <= 0) return progress;
     // He draws back quickly, and stays like that until he swings.
     const back = (attackOf(noun, this.move)?.cut[0] ?? 0) * 0.96;
-    return Math.max(progress, back * Math.min(1, (this.swung + this.warns) / 0.08));
+    return Math.max(progress, back * Math.min(1, (this.swung + this.windUp) / Math.min(0.08, this.windUp)));
   }
 
   private pickAct(direction: number): Act {

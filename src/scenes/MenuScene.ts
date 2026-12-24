@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { MAX_WORDS, RES, VIEW_H, VIEW_W } from '../config';
 import { cursor } from '../cursor';
+import type { Film } from '../film';
+import { films } from '../films';
 import { level } from '../level';
 import { MOB_ORIGIN, mobTexture } from '../mobArt';
 import { mobBook, MOBS } from '../mobs';
@@ -10,7 +12,7 @@ import { sound } from '../sound';
 import { Choices, drawnTexture, handwriting, useViewCoordinates, wordImage } from '../ui';
 import { PHRASE_ORDER, words, WORD_TYPES, WORDS } from '../words';
 
-type Page = 'contents' | 'duel' | 'how' | 'words' | 'mobs';
+type Page = 'contents' | 'duel' | 'films' | 'how' | 'words' | 'mobs';
 
 const LEFT = 104;
 /** Middle of the paper to the right of the margin line. */
@@ -22,6 +24,10 @@ const FLIP_MS = 380;
 
 /** The Duel page: his nouns, two columns with so many below each other. */
 const NOUNS_EACH = 7;
+
+/** The Recorded duels page: so many lines, and where each part of a line begins. */
+const FILMS = { lines: 9, y: 118, line: 30, size: 28, date: LEFT, noun: 306, result: 482, time: 588, letters: 684, right: 740 };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** The Mobs page has a frame for each kind, seven in a row. */
 const FRAME = { width: 90, height: 102 };
@@ -59,17 +65,20 @@ export class MenuScene extends Phaser.Scene {
   private choices!: Choices;
   private showing: Page = 'contents';
   private flipping = false;
+  /** Which of the recorded duels are on the page. */
+  private sheet = 0;
 
   constructor() {
     super('menu');
   }
 
   /** `overGame` turns the menu page over what is on the screen, then closes that. */
-  create({ overGame = false }: { overGame?: boolean }): void {
+  create({ overGame = false, page = 'contents' }: { overGame?: boolean; page?: Page }): void {
     useViewCoordinates(this);
     this.flipping = false;
     cursor.free();
-    this.open('contents');
+    if (page === 'contents') this.sheet = 0;
+    this.open(page);
     if (overGame) {
       this.flip(this.page, 'in', () => {
         for (const scene of ['hud', 'game', 'turn']) this.scene.stop(scene);
@@ -78,7 +87,7 @@ export class MenuScene extends Phaser.Scene {
         words.giveBack();
       });
     }
-    this.input.keyboard!.on('keydown-ESC', () => this.showing !== 'contents' && this.turnTo('contents'));
+    this.input.keyboard!.on('keydown-ESC', () => this.showing !== 'contents' && this.turnTo(this.before));
   }
 
   private open(page: Page): void {
@@ -89,16 +98,23 @@ export class MenuScene extends Phaser.Scene {
     if (page === 'contents') this.contents();
     else this.backButton();
     if (page === 'duel') this.duel();
+    if (page === 'films') void this.films();
     if (page === 'words') this.collectedWords();
     if (page === 'mobs') this.mobs();
+  }
+
+  /** The page that Esc goes back to. */
+  private get before(): Page {
+    return this.showing === 'films' ? 'duel' : 'contents';
   }
 
   private turnTo(page: Page): void {
     if (this.flipping) return;
     const old = this.page;
+    const back = page === this.before;
     this.choices.enabled = false;
     this.open(page);
-    if (page === 'contents') {
+    if (back) {
       this.flip(this.page, 'in', () => old.destroy());
     } else {
       this.children.bringToTop(old);
@@ -106,11 +122,11 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  private play(): void {
+  private play(film?: Film): void {
     if (this.flipping) return;
     this.choices.enabled = false;
-    cursor.lock();
-    this.scene.launch('game', {});
+    if (!film) cursor.lock();
+    this.scene.launch('game', { film });
     this.flip(this.page, 'out', () => this.scene.stop());
   }
 
@@ -157,7 +173,7 @@ export class MenuScene extends Phaser.Scene {
 
   private backButton(): void {
     this.page.add(handwriting(this, LEFT, 414, '< back', 28));
-    this.choices.add({ x: LEFT - 12, y: 387, width: 92, height: 38, pick: () => this.turnTo('contents') });
+    this.choices.add({ x: LEFT - 12, y: 387, width: 92, height: 38, pick: () => this.turnTo(this.before) });
     this.choices.focusOn(0);
   }
 
@@ -181,6 +197,57 @@ export class MenuScene extends Phaser.Scene {
       };
       this.choices.add({ x: x - width / 2, y: y - 28, width, height: 37, pick });
     });
+    this.corner('recorded duels', () => this.turnTo('films'));
+  }
+
+  /** A button at the bottom right. */
+  private corner(text: string, pick: () => void): void {
+    const width = textWidth(text, 28);
+    this.page.add(handwriting(this, FILMS.right - width, 414, text, 28));
+    this.choices.add({ x: FILMS.right - width - 12, y: 387, width: width + 24, height: 38, pick });
+  }
+
+  /** Every duel he has fought, the newest first. The one he picks is shown again. */
+  private async films(): Promise<void> {
+    const { page, choices } = this;
+    const all = await films.list();
+    // Perhaps he has already turned the page.
+    if (this.page !== page || !page.active || all.length === 0) return;
+    const { lines, y: top, line, size } = FILMS;
+    const last = Math.ceil(all.length / lines) - 1;
+    this.sheet = Math.min(this.sheet, last);
+    all.slice(this.sheet * lines, (this.sheet + 1) * lines).forEach((info, i) => {
+      const y = top + i * line;
+      const date = new Date(info.id);
+      const two = (value: number) => String(value).padStart(2, '0');
+      const seconds = Math.round(info.steps / 60);
+      const write = (x: number, text: string, dark = 1) => page.add(handwriting(this, x, y, text, size, { dark }));
+      write(FILMS.date, `${date.getDate()} ${MONTHS[date.getMonth()]}  ${date.getHours()}:${two(date.getMinutes())}`);
+      write(FILMS.noun, WORDS.find(({ id }) => id === info.noun)?.text ?? '');
+      write(FILMS.result, info.result, info.result === 'won' ? 1.3 : 0.8);
+      write(FILMS.time, `${Math.floor(seconds / 60)}:${two(seconds % 60)}`);
+      write(FILMS.letters, `${info.letters[0]} - ${info.letters[1]}`);
+      const pick = async () => {
+        const data = await films.data(info.id);
+        if (!data || this.flipping || this.page !== page) return;
+        words.lend([info.noun]);
+        level.duel = true;
+        this.play({ info, data });
+      };
+      choices.add({ x: LEFT - 10, y: y - 25, width: FILMS.right - LEFT + 20, height: line, pick: () => void pick() });
+    });
+    const turn = (x: number, text: string, way: number) => {
+      page.add(handwriting(this, x, 414, text, 28));
+      const pick = () => {
+        this.sheet += way;
+        page.destroy();
+        this.open('films');
+      };
+      choices.add({ x: x - 12, y: 387, width: textWidth(text, 28) + 24, height: 38, pick });
+    };
+    if (this.sheet > 0) turn(300, '< newer', -1);
+    if (this.sheet < last) turn(430, 'older >', 1);
+    this.corner('save all', () => void saveFilms());
   }
 
   private collectedWords(): void {
@@ -260,12 +327,21 @@ export class MenuScene extends Phaser.Scene {
         marginX: 78,
       });
       if (page === 'contents') drawTitle(pencil);
-      else pencil.write({ duel: 'Duel', how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
+      else pencil.write({ duel: 'Duel', films: 'Recorded duels', how: 'How to play', words: 'Collected words', mobs: 'Mobs' }[page], LEFT, 74, 48);
       if (page === 'how') drawHowTo(pencil);
       if (page === 'words') drawWordTypes(pencil);
       if (page === 'mobs') drawMobs(pencil);
     });
   }
+}
+
+/** Puts all of them into one file, in the folder for downloads. */
+async function saveFilms(): Promise<void> {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await films.file());
+  link.download = `stickgame-duels-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 function drawTitle(pencil: Pencil): void {

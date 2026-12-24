@@ -107,20 +107,27 @@ export const DUEL = {
   clashTime: 0.12,
   /** Whoever swings a bit later, but in time, parries the other one. Within so many seconds it is a clash. */
   same: 0.035,
-  /** So long the fencer draws back before he swings, for everyone to see. */
-  warns: 0.22,
+  /**
+   * So long the fencer draws back before he swings, for everyone to see: calm, and in full fury.
+   * He can hold his sword there for up to `holds` longer, so nobody knows when it comes.
+   */
+  warns: [0.2, 0.15],
+  holds: 0.36,
+  /** When his rival is this near he does not lunge. Then he draws back only this share of the time, and never holds it. */
+  near: 90,
+  nearShare: 0.5,
   /** Then he lunges forward with the cut, so fast and for so long. */
   lunge: 620,
   lungeTime: 0.15,
-  /** After a lunge he needs this long before the next one. This is the moment to hit him. */
-  rests: 0.45,
+  /** After a lunge he needs this long before the next one, calm and in full fury. This is the moment to hit him. */
+  rests: [0.32, 0.17],
+  /** While he draws back he can also stop, to lure out a parry. Not before this moment, and then he can swing again this soon. */
+  feintAfter: 0.08,
+  feintRest: 0.12,
   /** Standing in the same spot pushes them apart, this much faster with every step. */
   apart: 45,
-  /**
-   * How precisely the fencer fights: 1 is his best, and the higher it is, the more often he does something else than what he learned.
-   * Every round he loses makes him better by `step`, and every round he wins makes him take it easier.
-   */
-  loose: { first: 3, best: 1, worst: 5, step: 1.25 },
+  /** His fury goes from 0 to 1. Every round he loses makes him faster, and every round he wins calms him down a bit. He never fights worse than he can. */
+  fury: { first: 0.2, lost: 0.2, won: 0.08 },
   /** The next round begins this many milliseconds after the last letter is gone. */
   pause: 1500,
 };
