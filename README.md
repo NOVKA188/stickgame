@@ -97,7 +97,7 @@ Choose Duel in the main menu, then a noun he has had before (the sword is always
 - After a lunge he needs a moment before the next one. That is when you can hit him.
 - While his sword moves, it knocks away what flies at him from the front, and pencil lines too. Shoot in between, or from above.
 - Two swings that begin in the same moment clash. Both are thrown back, and nobody is hurt.
-- After a round the next one begins. He always fights as well as he can. Every round he loses makes him more furious: he draws back for a shorter time and is ready again sooner. A round he wins calms him down a little. He also remembers how you usually answer his attacks, even after the page was closed. R starts a round again, and Esc goes back to the menu.
+- After a round the next one begins. He always fights as well as he can. Every round he loses makes him more furious: he draws back for a shorter time and is ready again sooner. It takes about nine lost rounds until he is as fast as he can be. A round he wins calms him down a little. He also remembers how you usually answer his attacks, even after the page was closed. R starts a round again, and Esc goes back to the menu.
 
 **Every duel is recorded.** *Recorded duels* on the Duel page shows the list, the newest first: when it was, the noun, who won, how long it took and the letters both had left. Click on one to watch it again, Esc goes back. The recordings stay in the browser they were played in, because the website has no server. *save all* puts them into one file, and with that file the fencer can [practise](training/README.md#learn-from-real-duels) on somebody who fights like you.
 

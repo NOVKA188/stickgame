@@ -214,7 +214,6 @@ export abstract class Boss extends Mob {
     const wasAngry = this.angry;
     super.takeDamage(amount, push);
     if (this.gone || !this.angry || wasAngry) return;
-    shake(this.scene, 6, 350);
     sound.play('roar');
     dust(this.scene, this.x, this.y - this.bodyH, 12);
     scraps(this.scene, this.x, this.y - this.bodyH, 8);
@@ -226,7 +225,6 @@ export abstract class Boss extends Mob {
     this.gone = true;
     mobBook.beat(this.kind.id);
     this.arena.freeze(320);
-    shake(scene, 9, 500);
     sound.play('kill');
     sound.play('slam');
     sound.play('win');
@@ -244,7 +242,7 @@ export abstract class Boss extends Mob {
 
   protected draw(delta: number): void {
     this.squash = follow(this.squash, 1, delta, 90);
-    const shake = this.hurtTime > 0.1 ? 3 : this.state === 'ready' ? 1.4 : 0;
+    const shake = this.hurtTime > 0.1 ? 4.5 : this.state === 'ready' ? 1.4 : 0;
     this.parts
       .setPosition(Math.sin(this.scene.time.now / 11) * shake, 0)
       .setScale(1 / Math.sqrt(this.squash), this.squash)

@@ -606,12 +606,12 @@ export class Player extends Actor {
       if (!this.clinging) this.body.setVelocityX(-this.facing * 210);
       this.press = 0.88;
       sound.play('knock');
-      shake(this.scene, 2, 90);
+      this.jolt(2, 90);
       spark(this.scene, this.x + this.facing * 26, this.y - 40, 1);
       return 'blocked';
     }
     this.loseLetter(letters);
-    shake(this.scene, 5 + letters * 2, 240);
+    this.jolt(5 + letters * 2, 240);
     const side = from.x < this.x ? -1 : 1;
     this.facing = side;
     this.knocked = HEALTH.knockTime;
@@ -625,13 +625,18 @@ export class Player extends Actor {
     return 'hurt';
   }
 
+  /** The page only shakes for what happens to him, never for what he does to others. */
+  protected jolt(power: number, time: number): void {
+    shake(this.scene, power, time);
+  }
+
   /** He parried what comes from this spot, with his guard or with a swing. */
   private meet(from: Pt): void {
     this.blockedFrom = from;
     this.staySafe(PARRY.safeTime, false);
     if (!this.grounded) this.throwUp(LAUNCH_SPEED);
     sound.play('parry');
-    shake(this.scene, 3, 110);
+    this.jolt(3, 110);
     parryRing(this.scene, this.middle.x, this.middle.y);
     spark(this.scene, this.guardPoint.x, this.guardPoint.y, 1.3);
   }
@@ -1057,7 +1062,6 @@ export class Player extends Actor {
     if (!holds(Math.floor(x / TILE), Math.floor((y + 4) / TILE)) || cellAt(Math.floor(x / TILE), Math.floor((y - 6) / TILE)) === '#') return;
     crack(scene, x, y, this.words.has('big') ? 1.2 : 0.85);
     dust(scene, x, y, 5);
-    shake(scene, 3, 90, { x: 0, y: 1 });
     sound.play('land');
   }
 
@@ -1073,7 +1077,6 @@ export class Player extends Actor {
     const reach = this.words.has('big') ? SLAM.bigReach : SLAM.reach;
     for (const side of [-1, -0.5, 0.5, 1]) dust(this.scene, this.x + side * reach * 0.8, this.y, 3);
     crack(this.scene, this.x, this.y, reach / 62);
-    shake(this.scene, this.words.has('big') ? 7 : 5, 150, { x: 0, y: 1 });
     sound.play('slam');
   }
 
@@ -1464,7 +1467,6 @@ export class Player extends Actor {
     this.burst = { swing: newSwing(), left: 0.1 };
     impact(this.scene, this.x, this.y - 34, { x: 1, y: 0 }, 1.7);
     impact(this.scene, this.x, this.y - 34, { x: -1, y: 0 }, 1.7);
-    shake(this.scene, 4, 120);
   }
 
   /** The furthest free spot in his way. */

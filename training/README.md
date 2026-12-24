@@ -6,7 +6,7 @@ The fencer (`src/Fencer.ts`) is a stick man like the player. Only two things are
 - **What he can do**: run left or right, jump, aim up or down, swing, stop a swing before it comes, parry. How long he holds a swing back is up to chance (`holdSteps`), so there is no rhythm to learn.
 - **What is good for him** (`GOOD` in `gym.js`): hitting, parrying and winning. Being hit costs a bit more than a hit earns, so he is careful. An attack that looks like the one before costs him something, and so does drawing back for just as long as the last time. When a parry falls for his trick he gets something.
 - **His mood** (`MOODS` in `gym.js`): every few seconds he feels like something else. In one mood he pushes forward, in one he waits for a mistake, and in one he plays tricks. Each time he also likes to be nearer or further away. In each of them other things are good for him, so he does not fight the same way all the time.
-- **Whom he fights** (`players.js`): himself, older versions of himself, and made-up players with every noun. Those are beginners, average, good or experts, and have habits. One rushes, one waits, one keeps swinging. The hardest of all is the **hunter**: a second network that plays the side of the player, with every noun. It learns at the same time, but only to beat him, so whatever he does too often is punished soon.
+- **Whom he fights** (`players.js`): himself, older versions of himself, and made-up players with every noun. Those are beginners, average, good or experts, and have habits. One rushes, one waits, one keeps swinging, and some of those with a bow or a bomb stand on the upper ruler and shoot down. The hardest of all is the **hunter**: a second network that plays the side of the player, with every noun. It learns at the same time, but only to beat him, so whatever he does too often is punished soon.
 
 The method is called proximal policy optimization. It is written out in `train.py`, without any library for neural networks.
 
@@ -34,17 +34,19 @@ This lets him practise for 35 minutes and then writes what he learned to `src/br
 python3 training/train.py --check
 ```
 
-In the game he gets more furious with every round he loses: he draws back for a shorter time and is ready again sooner (`fury` in `DUEL`). `--check --fury 1` shows how he does then.
+In the game he gets more furious with every round he loses: he draws back for a shorter time and is ready again sooner (`fury` in `DUEL`, from 0 up to 2). `--check --fury 2` shows how he does then.
 
 | He wins against | beginners | average | good | experts |
 | --- | --- | --- | --- | --- |
-| before, in the first round | 86% | 73% | 61% | 51% |
-| now, in the first round (fury 0.2) | 97% | 96% | 94% | 88% |
-| now, in full fury | 98% | 97% | 94% | 94% |
+| before the recorded duels, in the first round (fury 0.2) | 80% | 88% | 76% | 74% |
+| now, in the first round | 96% | 95% | 86% | 88% |
+| now, in full fury | 97% | 97% | 93% | 88% |
 
-The hunter still wins four of five duels against him. It has no slow start to its swings, and has practised for an hour and a half only to beat him. It uses what a very good player could use too.
+Four of ten players with something that flies stand on the upper ruler here. Nobody did that before the first recorded duels showed it, and he had no idea how to get up there. Now every bit of the way up to his rival is good for him (`wayUp` in `gym.js`).
 
-He is harder to read than before. He used to draw back for exactly 14 steps before every swing, and spent 80% of the time in the air. Now it is mostly something between 5 and 27 steps, some attacks are only a trick, and he is in the air less than half of the time.
+The hunter still wins three of four duels against him. It has no slow start to its swings, and has practised for hours only to beat him. It uses what a very good player could use too.
+
+He draws back for something between 3 and 27 steps, some attacks are only a trick, and he is in the air about half of the time.
 
 These are the made-up players, not real people.
 
@@ -56,6 +58,15 @@ The game records every duel against him, in the browser it is played in. The pag
 python3 training/train.py 35 --duels stickgame-duels-2026-12-24.json
 ```
 
-First a network learns to do in every moment what the player did in the recordings, the ghost. Then the fencer meets the ghost in every fourth duel. The more duels there are, the more the ghost is like the player. How often it does the same as the player, in stretches it has not seen before, is printed at the start.
+First a network learns to do in every moment what the player did in the recordings: the **ghost**. How often it does the same as the player, in stretches it has not seen before, is printed at the start. The more duels there are, the more it is like the player.
+
+The ghost never changes, but a player gets used to the fencer. So there is also a **twin**. It begins as the ghost and learns to beat him, but the further it moves away from how the ghost fights, the more that costs it (`LIKE_THE_GHOST` in `train.py`). The fencer meets one of the two in more than every third duel, with the nouns that the player has used.
+
+This is what the first recorded duels were good for:
+
+| He wins against | before | now | now, in full fury |
+| --- | --- | --- | --- |
+| a ghost that he has never met | 79% | 88% | 89% |
+| the twin, after its training | 37% | 54% | 57% |
 
 A recording (`src/film.ts`) is not a video. It holds the keys, the places and the letters of both in every step of 1/60 second, and the game plays them again. After a change to the rules both are still moved to where they were.

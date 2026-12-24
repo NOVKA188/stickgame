@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ADJECTIVES, BOMB, RES, TILE, type NounSize } from './config';
-import { blast, dust, shake } from './effects';
+import { blast, dust } from './effects';
 import { airAt, cellAt } from './level';
 import type { Arena } from './Mob';
 import { drawFlyingBomb } from './nounArt';
@@ -122,7 +122,6 @@ export class Bomb implements Flying {
     this.image.setVisible(false);
     sound.play('boom');
     arena.freeze(60);
-    shake(arena, 9, 260);
     blast(arena, x, y, kind.reach);
     dust(arena, x, y, 14);
     kind.blast(x, y, kind.reach);

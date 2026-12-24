@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Actor } from './Actor';
 import { ADJECTIVES, BACKSTAB, MOVE, PARRY, RES, TILE, WORN } from './config';
-import { bolt, breakApart, cloverUp, crossOut, dust, impact, pencilMark, scraps, shake, spark } from './effects';
+import { bolt, breakApart, cloverUp, crossOut, dust, impact, pencilMark, scraps, spark } from './effects';
 import { cellAt, holds } from './level';
 import { COMPASS_LEG, compassHinge, compassPart, MOB_ORIGIN, mobTexture, warningMarks, type MobPose } from './mobArt';
 import { isBoss, mobBook, type BossId, type MobId, type MobKind } from './mobs';
@@ -366,7 +366,6 @@ export abstract class Mob extends Actor {
     // When it is beaten there is more to come.
     if (this.gone) return;
     this.arena.freeze(35 + damage * 20);
-    shake(scene, 1 + damage, 90, way);
   }
 
   /** Presses its picture together, or pulls it up. It springs back. */
@@ -510,7 +509,6 @@ export abstract class Mob extends Actor {
     this.gone = true;
     mobBook.beat(this.kind.id);
     this.arena.freeze(130);
-    shake(scene, 4 + this.size, 170);
     sound.play('kill');
     breakApart(scene, this.pieces(), away, 140);
     crossOut(scene, x, middle, this.bodyW + 26, this.bodyH + 20);
@@ -625,7 +623,7 @@ export abstract class Mob extends Actor {
   protected draw(_delta: number): void {
     this.picture.setTexture(mobTexture(this.scene, this.kind.id, this.pose()));
     // Shakes when hit, and trembles before an attack.
-    const shake = this.hurtTime > 0 ? 4 : this.state === 'ready' ? 1.2 : 0;
+    const shake = this.hurtTime > 0 ? 5.5 : this.state === 'ready' ? 1.2 : 0;
     // Turned around the middle of its body, not around its feet.
     const middle = this.bodyH / 2;
     this.picture

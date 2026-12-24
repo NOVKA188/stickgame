@@ -32,6 +32,9 @@ export class Fencer extends Player {
     this.scene.registry.set('boss', { name: NAME, left: this.health });
   }
 
+  /** It is not him who holds the page. */
+  protected jolt(): void {}
+
   update(delta: number): void {
     super.update(delta);
     const { x, y, angle } = this.headPlace;

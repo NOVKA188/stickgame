@@ -19,6 +19,9 @@ const HABITS = ['rush', 'rush', 'poke', 'poke', 'bait', 'bait', 'wait', 'jumpy',
 /** How near and how far they like to be with something that flies. */
 const DISTANCE = { bow: [150, 420], bomb: [120, 230], slingshot: [60, 150], pencil: [70, 170], boomerang: [80, 200], yoyo: [80, 200] };
 
+/** The rulers of the room: the middle of both lower ones, and the upper one. */
+export const LEDGES = { low: [440, 880], lowY: 640, top: 660, topY: 520 };
+
 export class MadeUpPlayer {
   down = new Set();
   press = () => {};
@@ -41,6 +44,8 @@ export class MadeUpPlayer {
   start(skill, again = false) {
     Object.assign(this, SKILLS[skill], {
       habit: again ? this.habit : oneOf(HABITS),
+      // With something that flies some stand on the upper ruler and shoot down.
+      camps: again ? this.camps : chance(0.4),
       delay: Math.round(between(...SKILLS[skill].late)),
       memory: [],
       step: 0,
@@ -134,7 +139,8 @@ export class MadeUpPlayer {
     const [near, wide] = DISTANCE[my.noun];
     const far = Math.abs(his.x - my.x);
     const side = his.x < my.x ? -1 : 1;
-    if (this.step >= this.planEnds) {
+    if (this.camps) this.climb(my);
+    else if (this.step >= this.planEnds) {
       if (far < near) {
         const space = side > 0 ? my.x - this.room.left : this.room.right - my.x;
         this.run = space > 70 ? -side : side;
@@ -148,10 +154,33 @@ export class MadeUpPlayer {
     const lead = my.noun === 'bow' ? far / 780 : my.noun === 'bomb' ? 0.35 : 0.2;
     this.target = { x: his.x + his.vx * lead * this.quick + this.error.x, y: his.y - 34 + (his.grounded ? 0 : his.vy * lead * 0.3) + this.error.y };
     if (my.noun === 'yoyo') this.holdsNoun = far < 260;
-    if (far > wide + 90 || this.wait > 0) return;
+    if ((far > wide + 90 && !this.camps) || this.wait > 0) return;
     this.press('noun');
     this.error = { x: bell() * this.aim, y: bell() * this.aim * 0.8 };
     this.wait = between(6, 16) / this.quick;
+  }
+
+  /** Up to the upper ruler, and there from one end to the other now and then. */
+  climb(my) {
+    const { low, lowY, top, topY } = LEDGES;
+    const way = (x) => Math.sign(x - my.x);
+    if (my.y <= topY + 6) {
+      if (this.step < this.planEnds) return;
+      const x = top + between(-75, 75);
+      this.run = Math.abs(x - my.x) < 25 ? 0 : way(x);
+      this.planEnds = this.step + Math.abs(x - my.x) / 5 + 1;
+      if (this.run === 0) this.planEnds += between(10, 60);
+      return;
+    }
+    this.planEnds = 0;
+    if (my.y <= lowY + 6) {
+      this.run = way(top);
+      if (my.grounded && Math.abs(top - my.x) < 190) this.jump(my, 30);
+      return;
+    }
+    const x = low.reduce((a, b) => (Math.abs(a - my.x) < Math.abs(b - my.x) ? a : b));
+    this.run = Math.abs(x - my.x) < 30 ? 0 : way(x);
+    if (my.grounded && Math.abs(x - my.x) < 70) this.jump(my, 30);
   }
 
   /** With something in the hand: get close enough and strike. */

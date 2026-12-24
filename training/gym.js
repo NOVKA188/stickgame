@@ -9,14 +9,14 @@ import { Head, NO_HABITS, THINKS_EVERY } from '../src/Head';
 import { level } from '../src/level';
 import { Player } from '../src/Player';
 import { words, WordBook } from '../src/words';
-import { MadeUpPlayer } from './players';
+import { LEDGES, MadeUpPlayer } from './players';
 
 const CLOSE = ['sword', 'hammer', 'umbrella', 'spear', 'dagger', 'scythe', 'whip', 'shield'];
 const FAR = ['boomerang', 'bow', 'bomb', 'slingshot', 'yoyo', 'pencil'];
 const STEP = 1000 / 60;
 
 /** What he learns from. A letter counts more when it is his own, so he is careful. */
-const GOOD = { hit: 1, hurt: -1.2, parry: 1.2, parried: -0.8, stop: 0.1, win: 2, lose: -2, same: -0.22, fooled: 0.35, place: -0.014, air: -0.012 };
+const GOOD = { hit: 1, hurt: -1.2, parry: 1.2, parried: -0.8, stop: 0.1, win: 2, lose: -2, same: -0.22, fooled: 0.35, place: -0.014, air: -0.012, climb: 1.5 };
 /** What is better or worse than that in each mood: pushing forward, waiting for a mistake, and playing tricks. `place` is for being further or nearer than he likes to, `air` for hopping around. */
 const MOODS = [
   { hit: 1.25, hurt: 0.9, fooled: 0.6, air: 1 },
@@ -213,6 +213,16 @@ export async function open() {
   });
 }
 
+/** How far it is for him to the ruler that his rival stands on: at the height `goal`, and over one of the lower rulers. */
+function wayUp({ x, y }, rival, goal) {
+  const { low, lowY, top, topY } = LEDGES;
+  if (y <= goal + 6) return 0;
+  const near = (to) => low.reduce((a, b) => (Math.abs(a - to) < Math.abs(b - to) ? a : b));
+  if (y <= lowY + 6) return Math.max(0, Math.abs(top - x) - 90) + y - topY;
+  const first = near(goal === topY ? x : rival.x);
+  return Math.max(0, Math.abs(first - x) - 60) + y - lowY + (goal === topY ? 130 + lowY - topY : 0);
+}
+
 /** Whether he does something that others can read, and whether he fools them. */
 function judge(him, rival, drew, good) {
   const { head } = him.controls;
@@ -242,7 +252,13 @@ function judge(him, rival, drew, good) {
   if (side) head.side = side;
   if (steps % 4) return;
   good('place', GOOD.place * Math.min(1.5, Math.max(0, Math.abs(Math.abs(dx) - head.likes) - 25) / 100));
-  if (!him.grounded) good('air', GOOD.air);
+  // Every bit of the way up to his rival is good, and the same bit down again is bad.
+  if (rival.grounded) head.goal = [LEDGES.topY, LEDGES.lowY].find((y) => rival.y <= y + 6);
+  const left = head.goal ? wayUp(him, rival, head.goal) : 0;
+  if (head.goal && head.goal === head.oldGoal) good('climb', (GOOD.climb * (head.left - left)) / 700);
+  Object.assign(head, { left, oldGoal: head.goal });
+  // Climbing is not hopping.
+  if (!him.grounded && left === 0) good('air', GOOD.air);
 }
 
 /** Writes down how the fencer attacks, to see whether he always does the same. Runs after every step, `attacks` are the ones so far. */
@@ -273,11 +289,16 @@ function fight(sides, { learns = [], seconds = 30, health = [6, 6], anywhere = t
       Object.assign(head, { brain, loose, fury, memory: [], steps: Math.floor(Math.random() * 4) });
       head.down.clear();
       if (!again) head.habits = [...NO_HABITS];
-      Object.assign(head, { asked: Infinity, drew: false, moodLeft: 0, holds: 0, using: false, last: [], side: 0 });
+      Object.assign(head, { asked: Infinity, drew: false, moodLeft: 0, holds: 0, using: false, last: [], side: 0, goal: undefined, oldGoal: undefined });
       head.attacks.fill(0);
       head.onDecide = learns.includes(i) ? (senses, choices) => notes[i].push({ senses, choices, good: 0 }) : undefined;
     }
     men[i].prepare(noun, head, middle + (i ? way : -way) * (gap / 2), i ? -way : way, health[i]);
+    // Sometimes they begin up there, so he also knows what to do on a ruler.
+    if (anywhere && Math.random() < 0.2) {
+      const [x, y] = Math.random() < 0.5 ? [LEDGES.top, LEDGES.topY] : [oneOf(LEDGES.low), LEDGES.lowY];
+      men[i].placeAt(x + between(-60, 60), y);
+    }
   });
   const good = (i, amount) => {
     if (notes[i].length) notes[i].at(-1).good += amount;
@@ -341,11 +362,12 @@ export async function watch({ duels }) {
     Object.assign(watcher, { projector, memory: [], steps: 0, habits: [...NO_HABITS], asked: Infinity, drew: false, mood: 0, moodLeft: Infinity });
     watcher.attacks.fill(0);
     watcher.onDecide = (senses, choices) => notes.push({ senses, choices, good: 0 });
-    const places = [1, 0].map((i) => projector.place(i));
+    const [there, opposite] = [0, 1].map((i) => projector.place(i).x);
     fencer.fury = info.fury;
-    men[0].prepare('sword', fencer, places[0].x, -1, 6, true);
-    men[1].prepare(info.noun, watcher, places[1].x, 1, 6, false);
-    after = () => projector.step([men[1], men[0]]);
+    // The player is the first of the two, as in the game. Otherwise it is not quite the same duel.
+    men[0].prepare(info.noun, watcher, there, 1, 6, false);
+    men[1].prepare('sword', fencer, opposite, -1, 6, true);
+    after = () => projector.step(men);
     while (!projector.over) {
       time += STEP;
       world.update(time, STEP);
@@ -391,48 +413,52 @@ const anyNoun = () => {
   return Object.keys(lost).find((noun) => (dice -= lost[noun] + 0.12) < 0) ?? 'sword';
 };
 
-/** Somebody to practise on. `shares` says how often it is who. */
-function somebody({ brain, others, hunters, ghosts, shares }) {
+/** Somebody to practise on. `shares` says how often it is who. `nouns` are those of the recorded duels. */
+function somebody({ brain, others, hunters, ghosts, twins, nouns, shares }) {
   let dice = Math.random();
   const is = (share, there = true) => there && (dice -= share) < 0;
   if (is(shares.self)) return { name: 'himself', brain };
   if (is(shares.old, others.length > 0)) return { name: 'old', brain: oneOf(others) };
-  if (is(shares.hunter, hunters.length > 0)) return { name: 'hunter', brain: hunters[0], hunts: true, learns: true, noun: anyNoun() };
+  if (is(shares.hunter, hunters.length > 0)) return { name: 'hunter', brain: hunters[0], hunts: true, learns: 'hunted', noun: anyNoun() };
   if (is(shares.oldHunter, hunters.length > 1)) return { name: 'old hunter', brain: oneOf(hunters.slice(1)), hunts: true, noun: anyNoun() };
-  if (is(shares.ghost, ghosts.length > 0)) return { name: 'ghost', brain: oneOf(ghosts), hunts: true, noun: anyNoun() };
+  // What the player likes to use comes more often, but everything he has used comes.
+  const liked = () => oneOf(Math.random() < 0.5 ? nouns : [...new Set(nouns)]);
+  if (is(shares.ghost, ghosts.length > 0)) return { name: 'ghost', brain: oneOf(ghosts), hunts: true, noun: liked() };
+  if (is(shares.twin, twins.length > 0)) return { name: 'twin', brain: twins[0], hunts: true, learns: 'twinned', noun: liked() };
   const skill = oneOf(['beginner', 'average', 'average', 'good', 'good', 'good', 'expert', 'expert', 'expert', 'expert']);
   const noun = anyNoun();
   return { name: `${skill} ${CLOSE.includes(noun) ? 'close' : 'far'}`, skill, noun };
 }
 
-/** Duels until there are `count` decisions of the fencer to learn from. The hunter learns from the ones it takes part in. */
-export function practise({ sizes, now, old, hunters = [], ghosts = [], count, shares }) {
+/** Duels until there are `count` decisions of the fencer to learn from. The hunter and the twin learn from the ones they take part in. */
+export function practise({ sizes, now, old, hunters = [], ghosts = [], twins = [], nouns = [], count, shares }) {
   const read = (text) => brainOf(sizes, text);
   const brain = read(now);
-  const all = { brain, others: old.map(read), hunters: hunters.map(read), ghosts: ghosts.map(read), shares };
+  const all = { brain, others: old.map(read), hunters: hunters.map(read), ghosts: ghosts.map(read), twins: twins.map(read), nouns, shares };
   const his = [];
-  const hunted = [];
+  const others = { hunted: [], twinned: [] };
   const results = {};
   let total = 0;
   while (total < count) {
     const rival = somebody(all);
     const learns = rival.brain === brain || rival.learns ? [0, 1] : [0];
-    const fury = Math.random() < 0.3 ? 0 : Math.random();
-    if (!rival.hunts) rival.fury = Math.random();
+    const anyFury = () => between(0, DUEL.fury.most);
+    const fury = Math.random() < 0.2 ? 0 : anyFury();
+    if (!rival.hunts) rival.fury = anyFury();
     // He meets everyone for some rounds, so knowing their habits is worth something.
     const rounds = 1 + Math.floor(Math.random() * 4);
     for (let round = 0; round < rounds; round++) {
       const health = Math.random() < 0.6 ? [6, 6] : [1, 1].map(() => 1 + Math.floor(Math.random() * 6));
       const { winner, time: seconds, parries, notes } = fight([{ brain, fury }, rival], { learns, health, again: round > 0 });
       if (notes[0].length) his.push(notes[0]);
-      if (notes[1].length) (rival.learns ? hunted : his).push(notes[1]);
+      if (notes[1].length) (others[rival.learns] ?? his).push(notes[1]);
       total += notes[0].length + (rival.learns ? 0 : notes[1].length);
       if (rival.noun) lost[rival.noun] += (+(winner !== 0) - lost[rival.noun]) * 0.08;
       const result = (results[rival.name] ??= [0, 0, 0, 0, 0]);
       [1, +(winner === 0), +(winner === 1), seconds, parries[0]].forEach((value, i) => (result[i] += value));
     }
   }
-  return { rows: written(his, sizes[0]), hunted: written(hunted, sizes[0]), results };
+  return { rows: written(his, sizes[0]), hunted: written(others.hunted, sizes[0]), twinned: written(others.twinned, sizes[0]), results };
 }
 
 /** How much there is, to find out whether something piles up. */

@@ -11,6 +11,9 @@ A second network, which the game never sees, learns what to expect.
 
 He does not only fight himself and made-up players. A hunter plays the side of the player, with every noun, and learns
 at the same time, but only one thing: to beat him. So whatever he does too often is punished soon.
+
+From recorded duels come two more: a ghost, who does what the player did, and a twin, who begins like that and gets
+better at beating him, but is not allowed to fight in another style.
 """
 
 import argparse
@@ -45,7 +48,11 @@ BATCH = 4096
 FUTURE = 0.99  # how much he cares about what comes later
 SMOOTH = 0.95
 # How often he fights whom. The rest are made-up players.
-SHARES = {"self": 0.12, "old": 0.08, "hunter": 0.2, "oldHunter": 0.14, "ghost": 0}
+SHARES = {"self": 0.12, "old": 0.08, "hunter": 0.2, "oldHunter": 0.14, "ghost": 0, "twin": 0}
+# The same when there are recorded duels.
+SHARES_WITH_DUELS = {"self": 0.08, "old": 0.06, "hunter": 0.16, "oldHunter": 0.08, "ghost": 0.18, "twin": 0.2}
+# How much the twin has to stay like the ghost.
+LIKE_THE_GHOST = 0.05
 # How much he likes to try something else, at the start and at the end. With less than this he does the same thing again and again.
 CURIOUS = (0.014, 0.008)
 
@@ -194,8 +201,10 @@ def picked(tables, choices):
 class Learner:
     """Somebody who gets better: his head, and the judge who tells him what to expect."""
 
-    def __init__(self, name, head, judge):
+    def __init__(self, name, head, judge, style=None):
         self.name, self.head, self.judge = name, head, judge
+        # The network that he has to stay close to.
+        self.style = style
         self.improve_head, self.improve_judge = Adam(head), Adam(judge)
         self.older, self.parts = [], []
 
@@ -227,10 +236,10 @@ class Learner:
             return
         senses, choices, better, worth = (np.concatenate(part) for part in zip(*self.parts))
         self.parts = []
-        learn(self.head, self.judge, self.improve_head, self.improve_judge, senses, choices, better, worth.astype(np.float32), done)
+        learn(self.head, self.judge, self.improve_head, self.improve_judge, senses, choices, better, worth.astype(np.float32), done, self.style)
 
 
-def train(minutes, fencer, hunter, ghosts):
+def train(minutes, fencer, hunter, twin=None, ghosts=(), nouns=()):
     WORK.mkdir(exist_ok=True)
     for file in WORK.glob("*[0-9].bin"):
         file.unlink()
@@ -238,17 +247,17 @@ def train(minutes, fencer, hunter, ghosts):
     for gym in gyms:
         gym.ready()
     results, rounds, start = {}, 0, time.time()
-    shares = SHARES | ({"ghost": 0.25} if ghosts else {})
+    shares = SHARES_WITH_DUELS if twin else SHARES
+    others = [hunter, twin] if twin else [hunter]
     while (done := (time.time() - start) / 60 / minutes) < 1:
-        fencer.write()
-        hunter.write()
-        if rounds % 12 == 0:
-            fencer.remember()
-            hunter.remember()
+        for one in [fencer, *others]:
+            one.write()
+            if rounds % 12 == 0:
+                one.remember()
         some = lambda older: [str(file) for file in random.choices(older[-15:], k=3) + random.choices(older, k=3)]
         for i, gym in enumerate(gyms):
             hunters = [str(WORK / "hunter.bin"), *some(hunter.older)]
-            gym.ask(what="practise", now=str(WORK / "fencer.bin"), old=some(fencer.older), hunters=hunters, ghosts=[str(file) for file in ghosts], out=str(WORK / f"rows{i}.bin"), count=DECISIONS, shares=shares)
+            gym.ask(what="practise", now=str(WORK / "fencer.bin"), old=some(fencer.older), hunters=hunters, ghosts=[str(file) for file in ghosts] + (some(twin.older)[:2] if twin else []), twins=[str(WORK / "twin.bin")] if twin else [], nouns=nouns, out=str(WORK / f"rows{i}.bin"), count=DECISIONS, shares=shares)
         for i, gym in enumerate(gyms):
             try:
                 answer = gym.answer()
@@ -262,8 +271,11 @@ def train(minutes, fencer, hunter, ghosts):
                 results[name] = [a + b for a, b in zip(results.get(name, [0] * 5), values)]
             fencer.take(WORK / f"rows{i}.bin")
             hunter.take(WORK / f"rows{i}.bin.hunted")
+            if twin:
+                twin.take(WORK / f"rows{i}.bin.twinned")
         fencer.learn(done)
-        hunter.learn(done, enough=2 * BATCH)
+        for one in others:
+            one.learn(done, enough=2 * BATCH)
         rounds += 1
         if rounds % 10 == 0:
             line = ", ".join(f"{name} {v[1] / v[0]:.0%} ({v[3] / v[0]:.0f} s, {v[4] / v[0]:.1f} parries)" for name, v in sorted(results.items()))
@@ -271,13 +283,14 @@ def train(minutes, fencer, hunter, ghosts):
             results = {}
             write_brain(fencer.head)
     write_brain(fencer.head)
-    fencer.write()
-    hunter.write()
+    for one in [fencer, *others]:
+        one.write()
     for gym in gyms:
         gym.close()
 
 
-def learn(head, judge, improve_head, improve_judge, senses, choices, better, worth, done):
+def learn(head, judge, improve_head, improve_judge, senses, choices, better, worth, done, style=None):
+    liked = log_shares(forward(style, senses)[0]) if style else None
     before = picked(log_shares(forward(head, senses)[0]), choices)
     rate = 3e-4 * (1 - done) + 5e-5 * done
     curious = CURIOUS[0] * (1 - done) + CURIOUS[1] * done
@@ -300,7 +313,11 @@ def learn(head, judge, improve_head, improve_judge, senses, choices, better, wor
                 share = np.exp(table)
                 chosen = np.eye(CHOICES[k], dtype=np.float32)[choices[some, k]]
                 surprise = -(share * table).sum(1, keepdims=True)
-                slopes.append(pull * (chosen - share) + curious * share * (table + surprise) / len(some))
+                slope = pull * (chosen - share) + curious * share * (table + surprise) / len(some)
+                if liked:
+                    other = table - liked[k][some]
+                    slope += LIKE_THE_GHOST * share * (other - (share * other).sum(1, keepdims=True)) / len(some)
+                slopes.append(slope)
             improve_head.step(backward(head, seen, np.concatenate(slopes, 1).astype(np.float32)), rate)
             guess, seen = forward(judge, senses[some])
             improve_judge.step(backward(judge, seen, (guess - worth[some, None]) / len(some)), rate * 2)
@@ -310,7 +327,7 @@ def learn(head, judge, improve_head, improve_judge, senses, choices, better, wor
 
 
 def ghost_of(files, head):
-    """Somebody who does in every moment what the player in the recordings did. `head` is who he is before he has seen them."""
+    """Somebody who does in every moment what the player in the recordings did, and the nouns of all duels. `head` is who he is before he has seen them."""
     WORK.mkdir(exist_ok=True)
     duels = [duel for file in files for duel in json.loads(Path(file).read_text())["duels"] if duel["steps"] >= 120]
     gym = Gym()
@@ -342,7 +359,7 @@ def ghost_of(files, head):
     same = [float((np.argmax(table, 1) == choices[tested, k]).mean()) for k, table in enumerate(log_shares(forward(best, senses[tested])[0]))]
     print(f"The ghost: surprise {first:.2f} -> {least:.2f}, does the same as the player: " + ", ".join(f"{name} {share:.0%}" for name, share in zip(["run", "jump", "aim", "buttons"], same)))
     flat(best).tofile(WORK / "ghost.bin")
-    return WORK / "ghost.bin"
+    return best, [duel["noun"] for duel in duels]
 
 
 def check(head, loose, fury, rounds, hunters):
@@ -386,6 +403,10 @@ if __name__ == "__main__":
         fencer = Learner("fencer", brain, known("fencer_judge", JUDGE) or fresh(JUDGE, 1))
         # The first hunter fights like the fencer himself.
         hunter = Learner("hunter", known("hunter", SIZES) or [part.copy() for part in brain], known("hunter_judge", JUDGE) or fresh(JUDGE, 1))
-        ghosts = [ghost_of(given.duels, [part.copy() for part in hunter.head])] if given.duels else []
-        if given.minutes:
-            train(given.minutes, fencer, hunter, ghosts)
+        if given.duels:
+            ghost, nouns = ghost_of(given.duels, [part.copy() for part in hunter.head])
+            twin = Learner("twin", [part.copy() for part in ghost], [part.copy() for part in hunter.judge], ghost)
+            if given.minutes:
+                train(given.minutes, fencer, hunter, twin, [WORK / "ghost.bin"], nouns)
+        else:
+            train(given.minutes, fencer, hunter)
